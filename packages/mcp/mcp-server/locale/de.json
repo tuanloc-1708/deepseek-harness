@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MCP-Server",
+    "description": "Stellt registrierte Harness-Werkzeuge und architektonische Aufgabenanalysen über MCP-Stdio bereit."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Servidor MCP",
+    "description": "Expõe as ferramentas registradas do Harness e a análise arquitetural de tarefas via MCP stdio."
+  }
+}

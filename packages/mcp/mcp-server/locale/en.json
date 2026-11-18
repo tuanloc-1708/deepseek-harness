@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MCP server",
+    "description": "Expose registered Harness tools and architectural task analysis over MCP stdio."
+  }
+}

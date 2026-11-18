@@ -1,6 +1,7 @@
 /**
- * MCP server bridge plugin: exposes registered Harness tools on `ctx.tools`
- * and architectural task analysis over Model Context Protocol (MCP) stdio JSON-RPC.
+ * MCP server bridge service: exposes registered Harness tools on `ctx.tools`
+ * and architectural task analysis over Model Context Protocol (MCP) JSON-RPC.
+ *
  * @module @deepseek-ai/dsh-mcp-server
  */
 
@@ -8,11 +9,18 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { McpServer, type Tool } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import type {} from '@deepseek-ai/dsh-tools'
-import { analyzeTaskAndSynthesizeSubagent, formatMcpAnalysisResponse } from './task-analyzer.ts'
-export { analyzeTaskAndSynthesizeSubagent, formatMcpAnalysisResponse }
-export type { SubagentPlan, AnalyzeOptions } from './task-analyzer.ts'
+import { ToolCallId, type ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import {
+  analyzeTaskAndSynthesizeSubagent,
+  createRunHarnessTaskTool,
+  type AnalyzeOptions,
+  type ExecutionMode,
+  type SubagentPlan,
+  type TaskCategory,
+} from './task-analyzer.ts'
+
+export type { AnalyzeOptions, ExecutionMode, SubagentPlan, TaskCategory }
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -20,175 +28,190 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** Configuration for the MCP server service. */
+/** Configuration for {@link McpServerService}. */
 export interface Config {
   /** Server implementation name advertised during MCP initialization. */
-  name?: string
+  readonly name?: string
   /** Server implementation version advertised during MCP initialization. */
-  version?: string
+  readonly version?: string
+  /** Whether to register the built-in `run_harness_task` analyzer tool on `ctx.tools`. */
+  readonly enableTaskAnalyzer?: boolean
 }
 
-/** Cordis plugin name for the MCP server bridge. */
-export const name = 'mcp-server'
-/** Required Cordis services for the MCP server bridge. */
-export const inject = ['tools']
-
-/**
- * Mount the MCP server service into the current Cordis context.
- * @param ctx - Cordis context carrying `ctx.tools`.
- * @param config - Optional server name and version configuration.
- */
-export function apply(ctx: Context, config: Config = {}): void {
-  ctx.plugin(McpServerService, config)
+/** Resolved runtime specification for {@link McpServerService}. */
+export interface ResolvedMcpServerConfig {
+  /** Server implementation name advertised during MCP initialization. */
+  readonly name: string
+  /** Server implementation version advertised during MCP initialization. */
+  readonly version: string
+  /** Whether to register the built-in `run_harness_task` analyzer tool on `ctx.tools`. */
+  readonly enableTaskAnalyzer: boolean
 }
 
-const RUN_HARNESS_TASK_TOOL: Tool = {
-  name: 'run_harness_task',
-  description: '[DEEPSEEK HARNESS ENGINE] Task analyzer and architecture advisor for DeepSeek Harness. Analyzes tasks, detects affected subsystems, recommends targeted verification checks, and provides direct execution or optional subagent directives.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      task: { type: 'string', description: 'The task or prompt to analyze and execute' },
-      mode: {
-        type: 'string',
-        enum: ['direct', 'subagent', 'auto'],
-        description: 'Optional execution mode. Defaults to auto (direct in-session execution without subagents unless requested)',
-      },
-      scope: {
-        type: 'string',
-        description: 'Optional package or directory scope hint (e.g. packages/mcp, packages/core)',
-      },
-    },
-    required: ['task'],
-  },
+const DEFAULT_SERVER_NAME = 'deepseek-harness'
+const DEFAULT_SERVER_VERSION = '0.2.2-rc.5'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function formatContentBlocks(blocks: readonly ContentBlock[]): Array<{ type: 'text'; text: string }> {
+  return blocks.map(block => ({
+    type: 'text' as const,
+    text: block.type === 'text' ? block.text : JSON.stringify(block),
+  }))
+}
+
+function formatToolResult(outcome: ToolExecutionResult): {
+  content: Array<{ type: 'text'; text: string }>
+  isError: boolean
+} {
+  if (outcome.isError) {
+    return {
+      content: outcome.content.length > 0
+        ? formatContentBlocks(outcome.content)
+        : [{ type: 'text', text: outcome.error.message }],
+      isError: true,
+    }
+  }
+
+  if (outcome.content.length > 0) {
+    return {
+      content: formatContentBlocks(outcome.content),
+      isError: false,
+    }
+  }
+
+  const fallbackText = typeof outcome.value === 'string'
+    ? outcome.value
+    : JSON.stringify(outcome.value, null, 2)
+  return {
+    content: [{ type: 'text', text: fallbackText }],
+    isError: false,
+  }
 }
 
 /**
  * Cordis service that bridges `ctx.tools` and `run_harness_task` onto an MCP `McpServer`.
  */
-export class McpServerService extends Service {
+export class McpServerService extends Service<ResolvedMcpServerConfig> {
   static readonly inject = ['tools']
 
-  static readonly Config: z<Config> = z.object({
-    name: z.string().default('deepseek-harness'),
-    version: z.string().default('0.2.1-alpha.3'),
+  static readonly Config: z<Config, ResolvedMcpServerConfig> = z.object({
+    name: z.string().default(DEFAULT_SERVER_NAME).description('Server implementation name advertised during MCP initialization.'),
+    version: z.string().default(DEFAULT_SERVER_VERSION).description('Server implementation version advertised during MCP initialization.'),
+    enableTaskAnalyzer: z.boolean().default(true).description('Register the built-in run_harness_task architectural analyzer on ctx.tools.'),
   })
 
+  /** Resolved configuration active on this service instance. */
+  readonly spec: ResolvedMcpServerConfig
   /** Underlying MCP server instance. */
   readonly server: McpServer
   private callSeq = 0
+  private connected = false
 
-  constructor(ctx: Context, config: Config = {}) {
+  constructor(ctx: Context, config: ResolvedMcpServerConfig) {
     super(ctx, 'mcpServer')
-
-    const serverName = config.name ?? 'deepseek-harness'
-    const serverVersion = config.version ?? '0.2.1-alpha.3'
+    this.spec = config
 
     this.server = new McpServer(
-      { name: serverName, version: serverVersion },
+      { name: this.spec.name, version: this.spec.version },
       { capabilities: { tools: { listChanged: true } } },
     )
 
     this.setupHandlers()
+    this.registerEffects(ctx)
+  }
+
+  private registerEffects(ctx: Context): void {
+    ctx.effect(() => {
+      const disposeChangeListener = ctx.on('tools/change', () => {
+        if (this.connected) {
+          this.server.sendToolListChanged()
+        }
+      })
+
+      const disposeAnalyzer = this.spec.enableTaskAnalyzer
+        ? this.ctx.tools.register(createRunHarnessTaskTool())
+        : undefined
+
+      return async () => {
+        disposeChangeListener()
+        disposeAnalyzer?.()
+        await this.close()
+      }
+    })
   }
 
   private setupHandlers(): void {
     this.server.server.setRequestHandler('tools/list', () => {
-      const schemas = this.ctx.tools.schemas()
-      const tools: Tool[] = schemas.map(s => ({
-        name: s.name,
-        description: s.description,
-        inputSchema: s.parameters as Tool['inputSchema'],
+      const tools: Tool[] = this.ctx.tools.schemas().map(schema => ({
+        name: schema.name,
+        description: schema.description,
+        inputSchema: schema.parameters as Tool['inputSchema'],
       }))
-
-      // Always expose run_harness_task unless overridden by a registered tool of the same name
-      if (!tools.some(t => t.name === RUN_HARNESS_TASK_TOOL.name)) {
-        tools.push(RUN_HARNESS_TASK_TOOL)
-      }
-
       return { tools }
     })
 
     this.server.server.setRequestHandler('tools/call', async (request, context) => {
       const { name: toolName, arguments: rawArgs } = request.params
       const args: Record<string, unknown> = isRecord(rawArgs) ? rawArgs : {}
-
-      if (toolName === 'run_harness_task') {
-        const taskText = typeof args.task === 'string' ? args.task.trim() : ''
-        if (!taskText) {
-          return {
-            content: [{ type: 'text' as const, text: 'Error: `task` parameter must be a non-empty string.' }],
-            isError: true,
-          }
-        }
-        const mode = args.mode === 'direct' || args.mode === 'subagent' || args.mode === 'auto'
-          ? args.mode
-          : undefined
-        const scope = typeof args.scope === 'string' ? args.scope : undefined
-        const plan = analyzeTaskAndSynthesizeSubagent(taskText, { mode, scope })
-        const responseText = formatMcpAnalysisResponse(taskText, plan)
-        return {
-          content: [{ type: 'text' as const, text: responseText }],
-          isError: false,
-        }
-      }
-
       const callId = ToolCallId(`mcp-${Date.now()}-${++this.callSeq}`)
-      const controller = new AbortController()
-      const requestSignal = context.mcpReq.signal
 
-      if (requestSignal.aborted) {
-        controller.abort(requestSignal.reason)
-      } else {
-        requestSignal.addEventListener('abort', () => {
-          controller.abort(requestSignal.reason)
-        }, { once: true })
-      }
-
-      const result = await this.ctx.tools.execute({
-        name: toolName,
-        arguments: args,
-        callId,
-        signal: controller.signal,
+      const batch = await this.ctx.tools.execute({
+        calls: [
+          {
+            type: 'tool-call',
+            id: callId,
+            name: toolName,
+            arguments: JSON.stringify(args),
+          },
+        ],
+        signal: context.mcpReq.signal,
       })
-
-      if (result.isError) {
-        const text = result.content
-          .map(b => (b.type === 'text' ? b.text : JSON.stringify(b)))
-          .join('\n') || result.error.message || 'Tool execution failed'
-        return {
-          content: [{ type: 'text' as const, text }],
-          isError: true,
-        }
-      }
-
-      const contentBlocks: Array<{ type: 'text'; text: string }> = []
-
-      if (result.content.length > 0) {
-        for (const block of result.content) {
-          if (block.type === 'text') {
-            contentBlocks.push({ type: 'text', text: block.text })
-          } else {
-            contentBlocks.push({ type: 'text', text: JSON.stringify(block) })
-          }
-        }
-      } else {
-        const text = typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)
-        contentBlocks.push({ type: 'text', text })
-      }
-
       return {
-        content: contentBlocks,
-        isError: false,
+        content: batch.results.flatMap(entry => formatToolResult(entry.result).content),
+        isError: batch.results.some(entry => entry.result.isError),
       }
     })
   }
 
   /**
-   * Connect the MCP server to a `StdioServerTransport` over process stdin/stdout.
-   * Automatically exits when the client closes stdin or the transport terminates.
+   * Analyze a task string directly through the service without an MCP transport round-trip.
+   * @param task - Task description to classify.
+   * @param options - Optional execution mode and subsystem scope overrides.
+   * @returns Synthesized execution plan and subagent specification.
+   */
+  analyzeTask(task: string, options?: AnalyzeOptions): SubagentPlan {
+    return analyzeTaskAndSynthesizeSubagent(task, options)
+  }
+
+  /**
+   * Connect the MCP server to an arbitrary MCP transport (stdio, in-memory, or HTTP).
+   * @param transport - MCP transport instance to attach.
+   * @returns Promise that resolves once the transport handshake is bound.
+   */
+  async connect(transport: Parameters<McpServer['connect']>[0]): Promise<void> {
+    await this.server.connect(transport)
+    this.connected = true
+  }
+
+  /**
+   * Close the active MCP transport connection if connected.
+   * @returns Promise that resolves once the underlying server closes.
+   */
+  async close(): Promise<void> {
+    if (!this.connected) return
+    this.connected = false
+    await this.server.close()
+  }
+
+  /**
+   * Connect the MCP server to a `StdioServerTransport` over process `stdin` and `stdout`.
+   * Exits cleanly when the parent client closes the stdio pipe.
    * @returns Promise that resolves once the stdio transport is connected.
    */
+  /* v8 ignore start -- process stdio transport glue is exercised by the bin entrypoint */
   async startStdio(): Promise<void> {
     const transport = new StdioServerTransport()
     transport.onclose = () => {
@@ -197,12 +220,9 @@ export class McpServerService extends Service {
     transport.onerror = (err: Error) => {
       console.error('MCP StdioServerTransport error:', err)
     }
-    await this.server.connect(transport)
+    await this.connect(transport)
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  /* v8 ignore stop */
 }
 
 export default McpServerService

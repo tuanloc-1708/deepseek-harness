@@ -7,10 +7,11 @@ import { RemoteMock, streamMethod, type StreamHandle } from '@deepseek-ai/dsh-re
 import type {} from '@deepseek-ai/dsh-api-terminal-controller/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { TerminalView, type TerminalRemote } from '../src/client/model.ts'
+import { TerminalInventory } from '../src/client/inventory.ts'
 import type { TerminalInput, TerminalEnvironment, TerminalFrame, WebTerminalId, WebTerminalInfo } from '../src/types.ts'
 
 const sessionId = 'session' as SessionId
-const info: WebTerminalInfo = { id: 'terminal' as WebTerminalId, shell: { name: 'bash', path: '/bin/bash', args: ['-i'] }, title: 'bash', cwd: '/workspace', rows: 24, cols: 80, state: 'running', exitCode: null }
+const info: WebTerminalInfo = { id: 'terminal' as WebTerminalId, shell: { name: 'bash', path: '/bin/bash', args: ['-i'] }, title: 'bash', cwd: '/workspace', rows: 24, cols: 80, state: 'running', exitCode: null, origin: 'user', control: 'user' }
 const environment: TerminalEnvironment = {
   cwd: info.cwd, maxInputBytes: 1000, maxBufferedBytes: 100_000, maxCols: 200, maxRows: 100, scrollback: 100,
 }
@@ -30,6 +31,7 @@ function failure(message: string): RemoteResult<never> {
 }
 
 function fixture(prepareStream?: <Item>(stream: RemoteStream<Item>) => void, inputWindow?: RemoteUplinkWindow) {
+  const rosterFrames: WebTerminalInfo[][] = []
   const attachments: StreamHandle[] = []
   const sent: TerminalInput[][] = []
   const mock = RemoteMock.create().stream('terminal/attach', async (args, stream) => {
@@ -51,6 +53,13 @@ function fixture(prepareStream?: <Item>(stream: RemoteStream<Item>) => void, inp
     environment: vi.fn<TerminalRemote['environment']>(async () => success(environment)), list: vi.fn<TerminalRemote['list']>(async () => success([])),
     create: vi.fn<TerminalRemote['create']>(async (_sessionId, request) => success({ ...info, id: request.id })),
     close: vi.fn<TerminalRemote['close']>(async () => success(undefined)), rename: vi.fn<TerminalRemote['rename']>(async () => success(undefined)),
+    watch: vi.fn<TerminalRemote['watch']>(streamMethod<TerminalRemote['watch']>(async function* (_session, signal) {
+      yield* rosterFrames
+      await new Promise<void>((resolve) => {
+        if (signal?.aborted) resolve()
+        else signal?.addEventListener('abort', () => { resolve() }, { once: true })
+      })
+    })),
     attach: mock.remote.terminal.attach,
   }
   const options: RemoteStreamOptions<unknown>[] = []
@@ -66,7 +75,9 @@ function fixture(prepareStream?: <Item>(stream: RemoteStream<Item>) => void, inp
     },
   }
   cleanups.push(async () => { await Promise.all(streams.map(stream => stream.dispose())) })
-  const model = new TerminalView(sessionId, remote, gateway, info.id)
+  const inventory = new TerminalInventory(() => remote.list(sessionId))
+  cleanups.push(() => inventory.dispose())
+  const model = new TerminalView(sessionId, remote, gateway, inventory, info.id)
   cleanups.push(() => model.dispose())
   return { model, remote, gateway, options, streams, generation, attachments, sent }
 }
@@ -276,6 +287,15 @@ it('classifies a discovery carrier failure as disconnected and supports explicit
   expect(remote.create).toHaveBeenCalledOnce()
 })
 
+it('classifies a Host RemoteError carrying the carrier code as failed, not disconnected', async () => {
+  const { model, remote } = fixture()
+  vi.mocked(remote.environment).mockRejectedValueOnce(
+    new RemoteError('gateway/carrier-lost' as never, 'host reused the carrier code', {} as never),
+  )
+  await model.refresh()
+  expect(model.state.getSnapshot()).toMatchObject({ phase: 'failed', error: 'host reused the carrier code' })
+})
+
 it('retains state when disposal overtakes successful allocation or a failed discovery', async () => {
   for (const operation of ['creation', 'discovery'] as const) {
     const { model, remote } = fixture()
@@ -362,6 +382,18 @@ it('sends input and clamped resize in order without waiting for acknowledgements
     { type: 'write', sequence: 1, data: 'first' },
     { type: 'write', sequence: 2, data: 'second' },
     { type: 'resize', sequence: 3, cols: 200, rows: 100 },
+  ])
+})
+
+it('marks only person-produced input as typed', async () => {
+  const h = fixture()
+  await connected(h.model)
+  h.model.write('\x1b[?1;2c')
+  h.model.write('ls\r', true)
+  await expect.poll(() => h.sent[0]?.length).toBe(2)
+  expect(h.sent[0]).toEqual([
+    { type: 'write', sequence: 1, data: '\x1b[?1;2c' },
+    { type: 'write', sequence: 2, data: 'ls\r', typed: true },
   ])
 })
 
