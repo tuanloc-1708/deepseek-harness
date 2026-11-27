@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { Context } from '@deepseek-ai/cordis'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import * as nativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import ToolsService from '@deepseek-ai/dsh-tools'
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
   installStdioProcessGuards()
 
   const ctx = new Context()
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolsService)
   await ctx.plugin(nativeToolExecutor)

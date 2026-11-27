@@ -49,7 +49,7 @@ export interface ResolvedMcpServerConfig {
 }
 
 const DEFAULT_SERVER_NAME = 'deepseek-harness'
-const DEFAULT_SERVER_VERSION = '0.2.2-rc.5'
+const DEFAULT_SERVER_VERSION = '0.2.3-alpha.2'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

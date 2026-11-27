@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import * as nativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools'
@@ -24,6 +25,7 @@ afterEach(async () => {
 
 async function createConnectedHarness(config?: Config): Promise<TestHarness> {
   const ctx = new Context()
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolsService)
   await ctx.plugin(nativeToolExecutor)
@@ -202,6 +204,7 @@ describe('dsh-mcp-server', () => {
 
     // Verify clean disposal when an MCP server instance was never connected to a transport
     const standalone = new Context()
+    await standalone.plugin(SessionProjectionRegistry)
     await standalone.plugin(SystemPrompt)
     await standalone.plugin(ToolsService)
     const unconnectedScope = await standalone.plugin(McpServerService)
