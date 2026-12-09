@@ -7,7 +7,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const rootManifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'))
 const version = typeof rootManifest.version === 'string' ? rootManifest.version : '0.0.0'
 
-const mcpServerDir = path.join(rootDir, 'packages', 'mcp', 'mcp-server').replaceAll('\\', '/')
+const normalizedRootDir = rootDir.replaceAll('\\', '/')
 const binPath = path.join(rootDir, 'packages', 'mcp', 'mcp-server', 'lib', 'bin.js').replaceAll('\\', '/')
 
 if (!fs.existsSync(binPath)) {
@@ -46,6 +46,11 @@ const toolSchema = {
         type: 'string',
         description: 'Optional package or directory scope hint (e.g. packages/mcp, packages/core).',
       },
+      changedFiles: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Optional list of repository-relative changed file paths for exact subsystem and verification check selection.',
+      },
     },
     required: ['task'],
   },
@@ -76,12 +81,12 @@ The \`deepseek-harness\` MCP server (v${version}) provides architectural assessm
 
 ## WORKFLOW PROTOCOL (MULTI-SESSION OPTIMIZED)
 1. **Direct In-Session Execution (Default Path)**:
-   - For regular tasks, edits, bugfixes, tests, and queries, execute **directly in the current session** using workspace tools (\`view_file\`, \`replace_file_content\`, \`write_to_file\`, \`run_command\`, etc.).
-   - Follow DeepSeek Harness engineering discipline (Cordis service architecture, strict TypeScript without \`as unknown\`, capability seams, targeted Vitest checks).
+   - For regular tasks, edits, bugfixes, tests, and queries, execute **directly in the current session** using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`, etc.).
+   - Follow DeepSeek Harness engineering discipline (Cordis service architecture, strict TypeScript without \`as unknown\` or nested ternaries, capability seams, targeted Vitest checks).
    - **DO NOT** create or spawn subagents (\`define_subagent\` / \`invoke_subagent\`) for normal tasks. Running subagents concurrently across multiple sessions causes API rate limiting, queue congestion, and progress stalls.
 
 2. **Optional Architectural Guidance**:
-   - Call \`run_harness_task\` with \`{ "task": "...", "scope": "..." }\` to obtain architectural classification, affected package groups, and targeted verification commands.
+   - Call \`run_harness_task\` with \`{ "task": "...", "scope": "...", "changedFiles": [...] }\` to obtain architectural classification, affected package groups, and targeted verification commands.
    - By default (\`mode: "auto"\`), it returns compact Direct Execution directives without redundant subagent JSON payloads.
 
 3. **Selective SubAgent Delegation (On-Demand Only)**:
@@ -95,7 +100,7 @@ try {
     config.mcpServers['deepseek-harness'] = {
       command: 'node',
       args: [binPath],
-      cwd: mcpServerDir,
+      cwd: normalizedRootDir,
     }
     fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
     console.log(`✅ Configured MCP server in: ${configFile}`)

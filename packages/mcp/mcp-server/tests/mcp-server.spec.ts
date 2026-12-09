@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
-import * as nativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as nativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolsService, { defineTool } from '@deepseek-ai/dsh-tools'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import McpServerService, { type Config } from '../src/index.ts'
@@ -14,9 +14,15 @@ interface TestHarness {
   close(): Promise<void>
 }
 
+interface McpCallResponse {
+  content: Array<{ type: string; text: string }>
+  isError?: boolean
+}
+
 const activeCleanups: Array<() => Promise<void>> = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   while (activeCleanups.length > 0) {
     const cleanup = activeCleanups.pop()
     await cleanup?.()
@@ -28,7 +34,7 @@ async function createConnectedHarness(config?: Config): Promise<TestHarness> {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolsService)
-  await ctx.plugin(nativeToolExecutor)
+  await ctx.plugin(nativeToolRegistry)
   const mcpScope = await ctx.plugin(McpServerService, config)
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
@@ -74,13 +80,13 @@ describe('dsh-mcp-server', () => {
     const callResult = (await client.callTool({
       name: 'add_numbers',
       arguments: { a: 10, b: 20 },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
 
     expect(callResult.isError).toBe(false)
     expect(callResult.content).toEqual([{ type: 'text', text: 'Result: 30' }])
   })
 
-  it('supports non-text content blocks, empty-content fallbacks, and tool errors', async () => {
+  it('formats ContentBlock variants, empty-content fallbacks, and tool errors', async () => {
     const { ctx, client } = await createConnectedHarness()
     expect(ctx.mcpServer.spec.name).toBe('deepseek-harness')
 
@@ -112,12 +118,34 @@ describe('dsh-mcp-server', () => {
 
     ctx.tools.register(
       defineTool({
-        name: 'reasoning_block_tool',
-        description: 'Returns a non-text content block',
+        name: 'mixed_blocks_tool',
+        description: 'Returns reasoning, image, file, and tool-addition blocks',
         parameters: {},
         output: {
           schema: { type: 'string' },
-          render: () => [{ type: 'reasoning', text: 'internal step note' }],
+          render: () => [
+            { type: 'reasoning', text: 'internal step note' },
+            {
+              type: 'image',
+              attachment: {
+                id: 'img-1',
+                mediaType: 'image/png',
+                width: 10,
+                height: 10,
+                byteSize: 42,
+              } as never,
+            },
+            {
+              type: 'file',
+              attachment: {
+                id: 'file-1',
+                name: 'notes.txt',
+                mediaType: 'text/plain',
+                byteSize: 12,
+              } as never,
+            },
+            { type: 'tool-addition', toolName: 'extra_tool' },
+          ],
         },
         execute: () => Promise.resolve('note'),
       }),
@@ -137,40 +165,44 @@ describe('dsh-mcp-server', () => {
       }),
     )
 
-    const reasoningBlock = (await client.callTool({
-      name: 'reasoning_block_tool',
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
-    expect(reasoningBlock.isError).toBe(false)
-    expect(reasoningBlock.content[0]?.text).toContain('internal step note')
+    const mixedBlocks = (await client.callTool({
+      name: 'mixed_blocks_tool',
+    })) as McpCallResponse
+    expect(mixedBlocks.isError).toBe(false)
+    expect(mixedBlocks.content).toHaveLength(4)
+    expect(mixedBlocks.content[0]?.text).toBe('internal step note')
+    expect(mixedBlocks.content[1]?.text).toContain('"type":"image"')
+    expect(mixedBlocks.content[2]?.text).toContain('"type":"file"')
+    expect(mixedBlocks.content[3]?.text).toContain('"type":"tool-addition"')
 
     const strFallback = (await client.callTool({
       name: 'empty_render_string',
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(strFallback.isError).toBe(false)
     expect(strFallback.content).toEqual([{ type: 'text', text: 'plain-fallback' }])
 
     const jsonFallback = (await client.callTool({
       name: 'empty_render_json',
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(jsonFallback.isError).toBe(false)
     expect(jsonFallback.content[0]?.text).toContain('"ok": true')
 
     const failedCall = (await client.callTool({
       name: 'failing_tool',
       arguments: {},
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(failedCall.isError).toBe(true)
     expect(failedCall.content[0]?.text).toContain('boom failure')
 
     const emptyTaskCall = (await client.callTool({
       name: 'run_harness_task',
       arguments: { task: '   ' },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(emptyTaskCall.isError).toBe(true)
     expect(emptyTaskCall.content[0]?.text).toContain('task must be a non-empty string')
   })
 
-  it('notifies connected clients on tools/change and supports disabling run_harness_task', async () => {
+  it('notifies connected clients on tools/change, logs rejected notifications, and supports disabling run_harness_task', async () => {
     const { ctx, client } = await createConnectedHarness({ enableTaskAnalyzer: false })
 
     const initial = await client.listTools()
@@ -197,7 +229,12 @@ describe('dsh-mcp-server', () => {
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(listChangedCount).toBeGreaterThanOrEqual(1)
 
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(ctx.mcpServer.server.server, 'sendToolListChanged').mockRejectedValueOnce(new Error('transport closed'))
     disposeDynamic()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(errorSpy).toHaveBeenCalledWith('MCP tools/list_changed notification failed:', expect.any(Error))
+
     const plan = ctx.mcpServer.analyzeTask('Refactor Cordis plugin lifecycle', { mode: 'direct' })
     expect(plan.category).toBe('refactor')
     expect(plan.executionMode).toBe('direct')
@@ -207,6 +244,7 @@ describe('dsh-mcp-server', () => {
     await standalone.plugin(SessionProjectionRegistry)
     await standalone.plugin(SystemPrompt)
     await standalone.plugin(ToolsService)
+    await standalone.plugin(nativeToolRegistry)
     const unconnectedScope = await standalone.plugin(McpServerService)
     await unconnectedScope.dispose()
   })
@@ -251,38 +289,69 @@ describe('dsh-mcp-server', () => {
     expect(signalAborted).toBe(true)
   })
 
-  it('analyzes tasks across categories, subsystems, and execution modes via run_harness_task', async () => {
+  it('analyzes tasks with word-boundary accuracy, changedFiles targeting, and explicit subagent delegation', async () => {
     const { client } = await createConnectedHarness()
 
     const bugResult = (await client.callTool({
       name: 'run_harness_task',
       arguments: { task: 'Fix crash and broken invariant in session sqlite persistence' },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(bugResult.isError).toBe(false)
     expect(bugResult.content[0]?.text).toContain('dsh_bug_hunter')
     expect(bugResult.content[0]?.text).toContain('packages/session')
     expect(bugResult.content[0]?.text).toContain('Direct Execution (Multi-Session Optimized)')
+    expect(bugResult.content[0]?.text).toContain('read_file')
 
     const featResult = (await client.callTool({
       name: 'run_harness_task',
       arguments: { task: 'Add new webhook listener and create plugin' },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(featResult.isError).toBe(false)
     expect(featResult.content[0]?.text).toContain('dsh_feature_engineer')
     expect(featResult.content[0]?.text).toContain('workspace-general')
 
-    const verifyResult = (await client.callTool({
+    // Word-boundary non-regressions: prefix/fixture != fix, checkpoint/specific != check/spec
+    const prefixResearch = analyzeTaskAndSynthesizeSubagent('explain prompt prefix fixture caching')
+    expect(prefixResearch.category).toBe('research')
+    expect(prefixResearch.executionMode).toBe('direct')
+
+    const checkpointResearch = analyzeTaskAndSynthesizeSubagent('explain checkpoint sidebar specific layout')
+    expect(checkpointResearch.category).toBe('research')
+    expect(checkpointResearch.detectedSubsystems).toContain('packages/client')
+
+    // Working on packages/subagent must NOT falsely trigger subagent execution mode
+    const subagentPkgBug = analyzeTaskAndSynthesizeSubagent('fix bug in packages/subagent lifecycle', {
+      scope: 'packages/subagent',
+    })
+    expect(subagentPkgBug.category).toBe('bugfix')
+    expect(subagentPkgBug.executionMode).toBe('direct')
+    expect(subagentPkgBug.detectedSubsystems).toContain('packages/subagent')
+
+    // Exact path targeting via changedFiles (including Windows separators and cross-cutting checks)
+    const changedFilesCall = (await client.callTool({
       name: 'run_harness_task',
-      arguments: { task: 'kiểm tra lại cấu hình mcp-server xem đã đúng chưa' },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
-    expect(verifyResult.isError).toBe(false)
-    expect(verifyResult.content[0]?.text).toContain('dsh_test_architect')
-    expect(verifyResult.content[0]?.text).toContain('packages/mcp')
+      arguments: {
+        task: 'kiểm tra lại cấu hình mcp-server và IM',
+        changedFiles: [
+          '.\\packages\\mcp\\mcp-server\\package.json',
+          'vendor/im/im-core/src/index.ts',
+          'docs/architecture.md',
+          '   ',
+        ],
+      },
+    })) as McpCallResponse
+    expect(changedFilesCall.isError).toBe(false)
+    expect(changedFilesCall.content[0]?.text).toContain('dsh_test_architect')
+    expect(changedFilesCall.content[0]?.text).toContain('packages/mcp')
+    expect(changedFilesCall.content[0]?.text).toContain('vendor/im')
+    expect(changedFilesCall.content[0]?.text).toContain('pnpm run constraints')
+    expect(changedFilesCall.content[0]?.text).toContain('pnpm run test:docs')
+    expect(changedFilesCall.content[0]?.text).toContain('Changed Files')
 
     const researchResult = (await client.callTool({
       name: 'run_harness_task',
       arguments: { task: 'giải thích cơ chế hoạt động của Cordis service' },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(researchResult.isError).toBe(false)
     expect(researchResult.content[0]?.text).toContain('dsh_codebase_researcher')
     expect(researchResult.content[0]?.text).toContain('Read-only inspection')
@@ -291,17 +360,20 @@ describe('dsh-mcp-server', () => {
       mode: 'subagent',
       scope: 'packages/experimental',
     })
+    expect(subagentResearch.defineSubagentPayload.Name).toBe('dsh_codebase_researcher')
+    expect(subagentResearch.defineSubagentPayload.EnableWriteTools).toBe(false)
+    expect(subagentResearch.invokeSubagentPayload.TypeName).toBe('dsh_codebase_researcher')
     const formattedSubagent = formatMcpAnalysisResponse('explain how forge works', subagentResearch)
     expect(formattedSubagent).toContain('SubAgent Delegation (Explicitly Requested)')
-    expect(formattedSubagent).toContain('Read-only (`enable_write_tools: false`)')
+    expect(formattedSubagent).toContain('Read-only (`EnableWriteTools: false`)')
 
     const autoSubagent = (await client.callTool({
       name: 'run_harness_task',
       arguments: { task: 'chạy subagent để tối ưu connector linear', mode: 'auto' },
-    })) as { content: Array<{ type: string; text: string }>; isError?: boolean }
+    })) as McpCallResponse
     expect(autoSubagent.isError).toBe(false)
     expect(autoSubagent.content[0]?.text).toContain('SubAgent Delegation (Explicitly Requested)')
-    expect(autoSubagent.content[0]?.text).toContain('Enabled (`enable_write_tools: true`)')
+    expect(autoSubagent.content[0]?.text).toContain('Enabled (`EnableWriteTools: true`)')
     expect(autoSubagent.content[0]?.text).toContain('packages/connector')
   })
 })

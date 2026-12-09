@@ -6,7 +6,7 @@ To maximize performance, support multiple concurrent sessions smoothly, and elim
 
 ### 1. Direct In-Session Execution by Default (Zero SubAgent Overhead)
 - For regular user requests, bugfixes, features, testing, code inspections, or questions:
-  The agent **MUST execute directly within the current session** using standard tools (`view_file`, `replace_file_content`, `write_to_file`, `run_command`, etc.).
+  The agent **MUST execute directly within the current session** using standard tools (`read_file`, `edit_file`, `write_file`, `run_command`, etc.).
 - **DO NOT** spawn a subagent (`define_subagent` / `invoke_subagent`) unless:
   1. The user explicitly requests a subagent / background agent (e.g. "dùng subagent", "chạy subagent", "spawn subagent", "run in background").
   2. The task explicitly requires heavy isolated background processing.

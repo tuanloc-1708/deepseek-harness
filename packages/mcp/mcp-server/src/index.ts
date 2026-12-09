@@ -10,7 +10,7 @@ import z from '@deepseek-ai/schemastery'
 import { McpServer, type Tool } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { ToolCallId, type ContentBlock } from '@deepseek-ai/dsh-llm'
-import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { projectToolSchema, type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import {
   analyzeTaskAndSynthesizeSubagent,
   createRunHarnessTaskTool,
@@ -21,6 +21,9 @@ import {
 } from './task-analyzer.ts'
 
 export type { AnalyzeOptions, ExecutionMode, SubagentPlan, TaskCategory }
+
+/** Transport accepted by {@link McpServerService.connect}. */
+export type McpServerTransport = Parameters<McpServer['connect']>[0]
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -49,17 +52,28 @@ export interface ResolvedMcpServerConfig {
 }
 
 const DEFAULT_SERVER_NAME = 'deepseek-harness'
-const DEFAULT_SERVER_VERSION = '0.2.3-alpha.2'
+const DEFAULT_SERVER_VERSION = '0.2.3-alpha.4'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function formatContentBlock(block: ContentBlock): { type: 'text'; text: string } {
+  switch (block.type) {
+    case 'text':
+    case 'reasoning':
+      return { type: 'text', text: block.text }
+    case 'image':
+    case 'file':
+      return { type: 'text', text: JSON.stringify(block) }
+    // ContentBlockMap is merge-extensible; serialize any additional block kinds as JSON text.
+    default:
+      return { type: 'text', text: JSON.stringify(block) }
+  }
+}
+
 function formatContentBlocks(blocks: readonly ContentBlock[]): Array<{ type: 'text'; text: string }> {
-  return blocks.map(block => ({
-    type: 'text' as const,
-    text: block.type === 'text' ? block.text : JSON.stringify(block),
-  }))
+  return blocks.map(formatContentBlock)
 }
 
 function formatToolResult(outcome: ToolExecutionResult): {
@@ -67,12 +81,10 @@ function formatToolResult(outcome: ToolExecutionResult): {
   isError: boolean
 } {
   if (outcome.isError) {
-    return {
-      content: outcome.content.length > 0
-        ? formatContentBlocks(outcome.content)
-        : [{ type: 'text', text: outcome.error.message }],
-      isError: true,
-    }
+    const content = outcome.content.length > 0
+      ? formatContentBlocks(outcome.content)
+      : [{ type: 'text' as const, text: outcome.error.message }]
+    return { content, isError: true }
   }
 
   if (outcome.content.length > 0) {
@@ -126,9 +138,10 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
   private registerEffects(ctx: Context): void {
     ctx.effect(() => {
       const disposeChangeListener = ctx.on('tools/change', () => {
-        if (this.connected) {
-          this.server.sendToolListChanged()
-        }
+        if (!this.connected || !this.server.isConnected()) return
+        void this.server.server.sendToolListChanged().catch((err: unknown) => {
+          console.error('MCP tools/list_changed notification failed:', err)
+        })
       })
 
       const disposeAnalyzer = this.spec.enableTaskAnalyzer
@@ -145,11 +158,14 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
 
   private setupHandlers(): void {
     this.server.server.setRequestHandler('tools/list', () => {
-      const tools: Tool[] = this.ctx.tools.schemas().map(schema => ({
-        name: schema.name,
-        description: schema.description,
-        inputSchema: schema.parameters as Tool['inputSchema'],
-      }))
+      const tools: Tool[] = this.ctx.tools.getAll().map((definition) => {
+        const schema = projectToolSchema(definition, true)
+        return {
+          name: schema.name,
+          description: schema.description,
+          inputSchema: schema.parameters as Tool['inputSchema'],
+        }
+      })
       return { tools }
     })
 
@@ -179,7 +195,7 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
   /**
    * Analyze a task string directly through the service without an MCP transport round-trip.
    * @param task - Task description to classify.
-   * @param options - Optional execution mode and subsystem scope overrides.
+   * @param options - Optional execution mode, subsystem scope, and changed file overrides.
    * @returns Synthesized execution plan and subagent specification.
    */
   analyzeTask(task: string, options?: AnalyzeOptions): SubagentPlan {
@@ -191,7 +207,7 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
    * @param transport - MCP transport instance to attach.
    * @returns Promise that resolves once the transport handshake is bound.
    */
-  async connect(transport: Parameters<McpServer['connect']>[0]): Promise<void> {
+  async connect(transport: McpServerTransport): Promise<void> {
     await this.server.connect(transport)
     this.connected = true
   }
@@ -215,7 +231,12 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
   async startStdio(): Promise<void> {
     const transport = new StdioServerTransport()
     transport.onclose = () => {
-      process.exit(0)
+      this.connected = false
+      void Promise.resolve(this.ctx.fiber.dispose()).catch((err: unknown) => {
+        console.error('Error disposing dsh-mcp-server context on stdio close:', err)
+      }).finally(() => {
+        process.exit(0)
+      })
     }
     transport.onerror = (err: Error) => {
       console.error('MCP StdioServerTransport error:', err)

@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/mcp/mcp-server/README.md
+/:
+  en: caff4a9fd15fc5ae
+  zh: 42487a596d69ec0b
+/deepseek-ai-dsh-mcp-server:
+  en: 2665a5f4ad92b67a
+  zh: a6b797276d02de5e
+/deepseek-ai-dsh-mcp-server/summary:
+  en: d68b8409c70255a9
+  zh: 82a6f3591dcc2f06
+/deepseek-ai-dsh-mcp-server/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: a81c948ef7358d47
+/deepseek-ai-dsh-mcp-server/use-this-package:
+  en: 5afc24244f3ff624
+  zh: 7e430059f2d7a0b2
+/deepseek-ai-dsh-mcp-server/use-this-package/minimal-configuration:
+  en: 632cfe0a72beceb2
+  zh: 239ab634ccc0877d
+/deepseek-ai-dsh-mcp-server/understand-the-implementation:
+  en: 8ec696de54a2230c
+  zh: 785f7576217efb2d
+/deepseek-ai-dsh-mcp-server/further-exploration:
+  en: 816f51e2f765e984
+  zh: cd3d14bfce11e933
+/deepseek-ai-dsh-mcp-server/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools:
+  en: f6736da2e0737527
+  zh: dbe8acc672351bf8
+/deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools/what-the-model-sees:
+  en: d671f236ed200a94
+  zh: ab34d8374fc51d8b
+/deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools/token-effect:
+  en: 8a532320d36cc2ca
+  zh: 3a08aa6f3e0331dd
+/deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools/kv-cache-effect:
+  en: 8e52e854427fc54d
+  zh: 27558363ec03b07a
+/deepseek-ai-dsh-mcp-server/known-limitations-and-deferred-work:
+  en: 9b7f181072b924e3
+  zh: bfdc6e94f24ecdc7
+/deepseek-ai-dsh-mcp-server/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98
