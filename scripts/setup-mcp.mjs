@@ -29,7 +29,7 @@ const schemaDirs = [
 
 const toolSchema = {
   name: 'run_harness_task',
-  description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, while enforcing OSS-First dependency reuse and targeted verification checks.',
+  description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, emitting Zero-Bloat Orchestration, 5-minute Watchdog, OSS-First, and verification directives.',
   parameters: {
     type: 'object',
     properties: {
@@ -100,7 +100,7 @@ function readExistingMcpConfig(configFile) {
 const instructionsContent = `# DeepSeek Harness MCP Server Instructions
 
 ## Engine Overview
-The \`deepseek-harness\` MCP server (v${version}) provides Smart Routing, architectural assessment, OSS-First dependency guidance, subsystem detection, targeted check recommendations, and Worker + Independent Verifier orchestration plans for this workspace.
+The \`deepseek-harness\` MCP server (v${version}) provides Smart Routing, architectural assessment, OSS-First dependency guidance, subsystem detection, targeted check recommendations, Zero-Bloat Orchestration, 5-minute Watchdog lifecycle rules, and Worker + Independent Verifier orchestration plans for this workspace.
 
 ## WORKFLOW PROTOCOL (SMART ROUTING & MULTI-SESSION)
 1. **Direct In-Session Execution (Small Tasks: 1–2 files)**:
@@ -112,11 +112,21 @@ The \`deepseek-harness\` MCP server (v${version}) provides Smart Routing, archit
    - **Disjoint File-Ownership Workers**: Partition target files so each Worker owns a strict, non-overlapping \`ownedFiles\` slice with explicit deliverable expectations; parallel Workers must never edit the same file.
    - **Independent Adversarial Verifier**: Pair Workers with \`dsh_independent_verifier\` (\`EnableWriteTools: false\`, isolated fresh context) to audit Worker diffs, file-ownership compliance, OSS-First reuse, invariants, edge cases, and test/typecheck evidence before final reporting.
 
-3. **OSS-First Rule (No Reinventing)**:
-   - Always prefer standard, actively maintained open-source libraries/frameworks (or Node.js built-ins) over hand-rolling custom parsers, validators, state machines, protocols, or utilities.
+3. **Zero-Bloat Orchestration (Context Window Protection)**:
+   - **Zero-Data-In-Main**: Main Agent must never call \`read_file\`/\`edit_file\` directly on large data files (\`> 100\` lines such as JSON, dataset, \`_refs/*\`, or \`_staging/*\`); delegate sample inspection and post-Verifier fixes to dedicated Worker/Fixer Sub-Agents (or one-line scripts).
+   - **Shared Brief File**: When dispatching \`>= 2\` Sub-Agents with shared rules, write common instructions once to a scratch brief file (\`_brief.md\`) and keep each \`invoke_subagent\` \`Prompt\` to \`3–5\` lines referencing brief, input, and output paths.
+   - **Summary-Only Report**: Detailed audit error lists go to \`_audit_report.md\` in scratch; send only a \`<= 5\`-line summary (\`STATUS: DONE\`, PASS/FAIL verdict, error count, \`_audit_report.md\` path) to Main Agent so a Fixer Sub-Agent reads and patches it.
+   - **Prefer \`run_workflow\` & Early Session Rotation**: Prefer \`run_workflow\` for batch multi-file/multi-stage tasks; limit chained autonomous sessions to \`1–2\` heavy stages or rotate when approaching \`~150\` steps / \`~50%\` context window by committing/pushing cleanly and calling \`ConversationService/CreateConversation\` (UTF-8 Python) with the same \`projectId\`.
 
-4. **Architectural Guidance (\`run_harness_task\`)**:
-   - Call \`run_harness_task\` with \`{ "task": "...", "scope": "...", "changedFiles": [...] }\` to obtain Smart Routing decisions, affected package groups, targeted verification commands, and ready-to-use Worker + Verifier JSON payloads when routed to \`subagent\` (or override explicitly via \`mode: "direct" | "subagent"\`).
+4. **Watchdog & Clean Shutdown**:
+   - **5-Minute Watchdog**: Set \`schedule(DurationSeconds=300, TimerCondition='any')\` whenever launching parallel Sub-Agents.
+   - **Active Ping & Recovery**: After 5 minutes without complete reports, call \`manage_subagents(Action='list')\`, inspect expected disk outputs, and call \`send_message\` to verify liveness; take over finished outputs immediately or replace Sub-Agents stalled \`> 10\` minutes.
+   - **\`STATUS: DONE\` Contract**: Every Sub-Agent must finish with a final message containing \`STATUS: DONE\`, modified file paths, and check results (never exit silently).
+   - **Clean Shutdown**: Before reporting completion to the user, Main Agent must call \`manage_subagents(Action='kill_all')\` (excluding \`browser\` when tab state is needed).
+
+5. **OSS-First Rule & \`run_harness_task\` Usage**:
+   - Always prefer standard, actively maintained open-source libraries/frameworks (or Node.js built-ins) over hand-rolling custom parsers, validators, state machines, protocols, or utilities.
+   - Call \`run_harness_task\` with \`{ "task": "...", "scope": "...", "changedFiles": [...] }\` to obtain Smart Routing decisions, affected package groups, targeted verification commands, Zero-Bloat/Watchdog directives, and Worker + Verifier JSON payloads when routed to \`subagent\` (or override explicitly via \`mode: "direct" | "subagent"\`).
 `
 
 try {

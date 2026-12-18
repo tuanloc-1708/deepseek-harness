@@ -4,6 +4,8 @@
 
 - **Smart routing:** execute small tasks (1–2 files) directly in-session; for large (3+ files or cross-subsystem), multi-stage, bulk-generation, `/goal`, or user-requested tasks, recommend and allow disjoint-file-ownership Worker subagents (`define_subagent` / `invoke_subagent`) paired with an independent adversarial Verifier ([GEMINI.md](GEMINI.md)).
 - **MCP task advisor:** call `run_harness_task` on `deepseek-harness` ([packages/mcp/mcp-server](packages/mcp/mcp-server/README.md)) for Smart Routing, subsystem detection, and targeted verification commands.
+- **Zero-bloat orchestration:** keep `>100`-line data files out of Main Agent, share instructions via `_brief.md`, write audit details to `_audit_report.md` (`<=5`-line summary), prefer `run_workflow`, and rotate early (1–2 stages, ~150 steps, ~50% context) ([GEMINI.md](GEMINI.md)).
+- **Subagent watchdog:** arm `schedule(DurationSeconds=300, TimerCondition='any')`, active-ping at 5m (`manage_subagents(Action='list')`, disk check, `send_message`; replace >10m stalls), require `STATUS: DONE`, and call `manage_subagents(Action='kill_all')` (except `browser`) before completion ([GEMINI.md](GEMINI.md)).
 
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 

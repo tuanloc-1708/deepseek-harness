@@ -9,8 +9,8 @@
   en: 2665a5f4ad92b67a
   zh: a6b797276d02de5e
 /deepseek-ai-dsh-mcp-server/summary:
-  en: d68b8409c70255a9
-  zh: 82a6f3591dcc2f06
+  en: 75ea99f0e7821bf9
+  zh: 6016b446b46a376c
 /deepseek-ai-dsh-mcp-server/table-of-contents:
   en: d152484eb41ac6b4
   zh: a81c948ef7358d47
@@ -18,11 +18,11 @@
   en: 5afc24244f3ff624
   zh: 7e430059f2d7a0b2
 /deepseek-ai-dsh-mcp-server/use-this-package/minimal-configuration:
-  en: 632cfe0a72beceb2
-  zh: 239ab634ccc0877d
+  en: 1bc79fb0c3452b11
+  zh: 9608fe7a51fda584
 /deepseek-ai-dsh-mcp-server/understand-the-implementation:
-  en: 8ec696de54a2230c
-  zh: 785f7576217efb2d
+  en: 9e51db7f829960ca
+  zh: 42b087b4a7058628
 /deepseek-ai-dsh-mcp-server/further-exploration:
   en: 816f51e2f765e984
   zh: cd3d14bfce11e933
@@ -33,11 +33,11 @@
   en: f6736da2e0737527
   zh: dbe8acc672351bf8
 /deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools/what-the-model-sees:
-  en: 5976ed7d3425dddb
-  zh: 131d183a582cb1ea
+  en: 0ecc5426bdcc5892
+  zh: e54d9b73cbf99f43
 /deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools/token-effect:
-  en: 76b3d1e089f2d9bc
-  zh: 4d843ff7bcb3a942
+  en: a86145083406d85b
+  zh: 19c112f95eadf5a0
 /deepseek-ai-dsh-mcp-server/model-experience/exposed-mcp-tools/kv-cache-effect:
   en: 8e52e854427fc54d
   zh: 27558363ec03b07a

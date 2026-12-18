@@ -7,7 +7,7 @@
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { McpServer, type Tool } from '@modelcontextprotocol/server'
+import { McpServer, type ServerOptions, type Tool } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ToolCallId, type ContentBlock } from '@deepseek-ai/dsh-llm'
@@ -15,6 +15,7 @@ import { projectToolSchema, type ToolExecutionResult } from '@deepseek-ai/dsh-to
 import {
   analyzeTaskAndSynthesizeSubagent,
   createRunHarnessTaskTool,
+  MCP_SERVER_INSTRUCTIONS,
   type AnalyzeOptions,
   type ExecutionMode,
   type SubagentDefinitionSpec,
@@ -24,6 +25,7 @@ import {
   type VerifierSubagentPlan,
 } from './task-analyzer.ts'
 
+export { MCP_SERVER_INSTRUCTIONS }
 export type {
   AnalyzeOptions,
   ExecutionMode,
@@ -171,9 +173,16 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
     super(ctx, 'mcpServer')
     this.spec = config
 
+    const serverOptions: ServerOptions = {
+      capabilities: { tools: { listChanged: true } },
+    }
+    if (this.spec.enableTaskAnalyzer) {
+      serverOptions.instructions = MCP_SERVER_INSTRUCTIONS
+    }
+
     this.server = new McpServer(
       { name: this.spec.name, version: this.spec.version },
-      { capabilities: { tools: { listChanged: true } } },
+      serverOptions,
     )
 
     this.setupHandlers()

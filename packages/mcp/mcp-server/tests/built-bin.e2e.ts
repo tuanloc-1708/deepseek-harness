@@ -49,8 +49,16 @@ describe.skipIf(!existsSync(binPath))('built lib/bin.js stdio MCP entrypoint (pl
 
     try {
       await client.connect(transport)
+      const instructions = client.getInstructions() ?? ''
+      expect(instructions).toContain('Zero-Bloat Orchestration')
+      expect(instructions).toContain("schedule(DurationSeconds=300, TimerCondition='any')")
+      expect(instructions).toContain('STATUS: DONE')
+      expect(instructions).toContain("manage_subagents(Action='kill_all')")
+
       const toolsResult = await client.listTools()
-      expect(toolsResult.tools.map(t => t.name)).toContain('run_harness_task')
+      const runHarnessTaskTool = toolsResult.tools.find(t => t.name === 'run_harness_task')
+      expect(runHarnessTaskTool).toBeDefined()
+      expect(runHarnessTaskTool?.description).toContain('Zero-Bloat Orchestration, 5-minute Watchdog')
 
       const callResult = (await client.callTool({
         name: 'run_harness_task',
@@ -60,6 +68,20 @@ describe.skipIf(!existsSync(binPath))('built lib/bin.js stdio MCP entrypoint (pl
       const text = callResult.content[0]?.text ?? ''
       expect(text).toContain('packages/storage')
       expect(text).not.toContain('packages/session')
+      expect(text).not.toContain('Worker SubAgent Specification')
+
+      const subagentResult = (await client.callTool({
+        name: 'run_harness_task',
+        arguments: { task: 'Generate bulk dataset in packages/mcp', mode: 'subagent' },
+      })) as McpCallResponse
+      expect(subagentResult.isError).toBe(false)
+      const subagentText = subagentResult.content[0]?.text ?? ''
+      expect(subagentText).toContain('Zero-Bloat Orchestration & Sub-Agent Watchdog Directives')
+      expect(subagentText).toContain("schedule(DurationSeconds=300, TimerCondition='any')")
+      expect(subagentText).toContain("manage_subagents(Action='list')")
+      expect(subagentText).toContain('STATUS: DONE')
+      expect(subagentText).toContain("manage_subagents(Action='kill_all')")
+      expect(subagentText).toContain('"EnableWriteTools": false')
     } finally {
       await client.close()
     }

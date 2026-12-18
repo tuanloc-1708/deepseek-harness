@@ -13242,7 +13242,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentPlan',
-    declaration: 'export interface SubagentPlan {\n    readonly category: TaskCategory;\n    readonly categoryName: string;\n    readonly executionMode: ExecutionMode;\n    readonly routingReason: string;\n    readonly subagentName: string;\n    readonly role: string;\n    readonly description: string;\n    readonly enableWriteTools: boolean;\n    readonly changedFiles: string[];\n    readonly detectedSubsystems: string[];\n    readonly recommendedChecks: string[];\n    readonly systemPrompt: string;\n    readonly actionablePrompt: string;\n    readonly directExecutionGuidelines: string;\n    readonly defineSubagentPayload: SubagentDefinitionSpec;\n    readonly invokeSubagentPayload: SubagentInvocationSpec;\n    readonly verifier: VerifierSubagentPlan;\n}',
+    declaration: 'export interface SubagentPlan {\n    readonly category: TaskCategory;\n    readonly categoryName: string;\n    readonly executionMode: ExecutionMode;\n    readonly routingReason: string;\n    readonly subagentName: string;\n    readonly role: string;\n    readonly description: string;\n    readonly enableWriteTools: boolean;\n    readonly changedFiles: string[];\n    readonly detectedSubsystems: string[];\n    readonly recommendedChecks: string[];\n    readonly systemPrompt: string;\n    readonly actionablePrompt: string;\n    readonly directExecutionGuidelines: string;\n    readonly orchestrationGuidelines: string;\n    readonly defineSubagentPayload: SubagentDefinitionSpec;\n    readonly invokeSubagentPayload: SubagentInvocationSpec;\n    readonly verifier: VerifierSubagentPlan;\n}',
   },
   {
     name: 'SubagentPromptReceipt',

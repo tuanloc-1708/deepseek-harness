@@ -17,7 +17,7 @@ import ToolsService, {
 } from '@deepseek-ai/dsh-tools'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { Protocol } from '@modelcontextprotocol/server'
-import McpServerService, { McpServerError, type Config } from '../src/index.ts'
+import McpServerService, { MCP_SERVER_INSTRUCTIONS, McpServerError, type Config } from '../src/index.ts'
 import { analyzeTaskAndSynthesizeSubagent, formatMcpAnalysisResponse } from '../src/task-analyzer.ts'
 
 interface TestHarness {
@@ -89,6 +89,24 @@ describe('dsh-mcp-server', () => {
     expect(toolNames).toContain('add_numbers')
     expect(toolNames).toContain('run_harness_task')
     expect(toolsResult.tools.find(t => t.name === 'add_numbers')?.description).toBe('Adds two numbers together')
+    expect(toolsResult.tools.find(t => t.name === 'run_harness_task')?.description).toBe(
+      '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, emitting Zero-Bloat Orchestration, 5-minute Watchdog, OSS-First, and verification directives.',
+    )
+
+    const instructions = client.getInstructions()
+    expect(instructions).toBe(MCP_SERVER_INSTRUCTIONS)
+    expect(instructions).toContain('Zero-Data-In-Main')
+    expect(instructions).toContain('_brief.md')
+    expect(instructions).toContain('_audit_report.md')
+    expect(instructions).toContain('run_workflow')
+    expect(instructions).toContain('ConversationService/CreateConversation')
+    expect(instructions).toContain("schedule(DurationSeconds=300, TimerCondition='any')")
+    expect(instructions).toContain("manage_subagents(Action='list')")
+    expect(instructions).toContain('send_message')
+    expect(instructions).toContain('STATUS: DONE')
+    expect(instructions).toContain("manage_subagents(Action='kill_all')")
+    expect(instructions).toContain('dsh_independent_verifier')
+    expect(instructions).toContain('EnableWriteTools: false')
 
     const callResult = (await client.callTool({
       name: 'add_numbers',
@@ -219,6 +237,7 @@ describe('dsh-mcp-server', () => {
 
     const initial = await client.listTools()
     expect(initial.tools.map(t => t.name)).not.toContain('run_harness_task')
+    expect(client.getInstructions()).toBeUndefined()
 
     let listChangedCount = 0
     client.setNotificationHandler('notifications/tools/list_changed', () => {
@@ -343,6 +362,9 @@ describe('dsh-mcp-server', () => {
     expect(bugResult.content[0]?.text).toContain('Direct Execution (Smart Routing)')
     expect(bugResult.content[0]?.text).toContain('OSS-First (No Reinventing)')
     expect(bugResult.content[0]?.text).toContain('read_file')
+    expect(bugResult.content[0]?.text).not.toContain('Worker SubAgent Specification')
+    expect(bugResult.content[0]?.text).not.toContain('Independent Adversarial Verifier Specification')
+    expect(bugResult.content[0]?.text).not.toContain('Zero-Bloat Orchestration & Sub-Agent Watchdog Directives')
 
     const featResult = (await client.callTool({
       name: 'run_harness_task',
@@ -426,9 +448,23 @@ describe('dsh-mcp-server', () => {
       arguments: { task: 'chạy subagent để tối ưu connector linear', mode: 'auto' },
     })) as McpCallResponse
     expect(autoSubagent.isError).toBe(false)
-    expect(autoSubagent.content[0]?.text).toContain('SubAgent Orchestration (Smart Routing)')
-    expect(autoSubagent.content[0]?.text).toContain('Enabled (`EnableWriteTools: true`)')
-    expect(autoSubagent.content[0]?.text).toContain('packages/connector')
+    const autoSubagentText = autoSubagent.content[0]?.text ?? ''
+    expect(autoSubagentText).toContain('SubAgent Orchestration (Smart Routing)')
+    expect(autoSubagentText).toContain('Enabled (`EnableWriteTools: true`)')
+    expect(autoSubagentText).toContain('packages/connector')
+    expect(autoSubagentText).toContain('Zero-Bloat Orchestration & Sub-Agent Watchdog Directives')
+    expect(autoSubagentText).toContain('Zero-Data-In-Main')
+    expect(autoSubagentText).toContain('Shared Brief File')
+    expect(autoSubagentText).toContain('_brief.md')
+    expect(autoSubagentText).toContain('Summary-Only Report')
+    expect(autoSubagentText).toContain('_audit_report.md')
+    expect(autoSubagentText).toContain('run_workflow')
+    expect(autoSubagentText).toContain('ConversationService/CreateConversation')
+    expect(autoSubagentText).toContain("schedule(DurationSeconds=300, TimerCondition='any')")
+    expect(autoSubagentText).toContain("manage_subagents(Action='list')")
+    expect(autoSubagentText).toContain('send_message')
+    expect(autoSubagentText).toContain('STATUS: DONE')
+    expect(autoSubagentText).toContain("manage_subagents(Action='kill_all')")
 
     // Smart Routing: /goal, bulk/multi-stage, /teamwork, and cross-subsystem auto-route to subagent + Verifier
     const goalPlan = analyzeTaskAndSynthesizeSubagent('/goal build feature in packages/plan')
@@ -436,7 +472,20 @@ describe('dsh-mcp-server', () => {
     expect(goalPlan.routingReason).toContain('/goal')
     expect(goalPlan.detectedSubsystems).toEqual(['packages/plan'])
     expect(goalPlan.defineSubagentPayload.SystemPrompt).toContain('Disjoint File-Ownership Isolation')
+    expect(goalPlan.defineSubagentPayload.SystemPrompt).toContain('_brief.md')
+    expect(goalPlan.defineSubagentPayload.SystemPrompt).toContain('STATUS: DONE')
+    expect(goalPlan.defineSubagentPayload.SystemPrompt).toContain('send_message')
+    expect(goalPlan.verifier.defineSubagentPayload.EnableWriteTools).toBe(false)
     expect(goalPlan.verifier.defineSubagentPayload.SystemPrompt).toContain('OSS-First Audit')
+    expect(goalPlan.verifier.defineSubagentPayload.SystemPrompt).toContain('_audit_report.md')
+    expect(goalPlan.verifier.defineSubagentPayload.SystemPrompt).toContain('<= 5 lines')
+    expect(goalPlan.verifier.defineSubagentPayload.SystemPrompt).toContain('STATUS: DONE')
+    expect(goalPlan.verifier.invokeSubagentPayload.Prompt.split('\n').length).toBeLessThanOrEqual(5)
+    expect(goalPlan.verifier.invokeSubagentPayload.Prompt).toContain('_audit_report.md')
+    expect(goalPlan.verifier.invokeSubagentPayload.Prompt).toContain('STATUS: DONE')
+    expect(goalPlan.orchestrationGuidelines).toContain('Zero-Data-In-Main')
+    expect(goalPlan.orchestrationGuidelines).toContain("schedule(DurationSeconds=300, TimerCondition='any')")
+    expect(goalPlan.orchestrationGuidelines).toContain("manage_subagents(Action='kill_all')")
 
     // File paths containing /goal (like packages/goal/README.md) must NOT falsely trigger /goal slash command
     const goalPathDirect = analyzeTaskAndSynthesizeSubagent('fix typo in packages/goal/README.md', {
@@ -449,6 +498,11 @@ describe('dsh-mcp-server', () => {
     expect(bulkPlan.executionMode).toBe('subagent')
     expect(bulkPlan.detectedSubsystems).toContain('packages/team')
     expect(bulkPlan.invokeSubagentPayload.Prompt).toContain('<assign disjoint ownedFiles list for this worker>')
+    expect(bulkPlan.invokeSubagentPayload.Prompt).toContain('<scratch/_brief.md>')
+    expect(bulkPlan.invokeSubagentPayload.Prompt).toContain('STATUS: DONE')
+    const workerPromptLines = bulkPlan.invokeSubagentPayload.Prompt.split('\n').length
+    expect(workerPromptLines).toBeGreaterThanOrEqual(3)
+    expect(workerPromptLines).toBeLessThanOrEqual(5)
 
     const crossSubsystemPlan = analyzeTaskAndSynthesizeSubagent('update gateway and sidebar layout')
     expect(crossSubsystemPlan.executionMode).toBe('subagent')

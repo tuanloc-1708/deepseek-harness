@@ -97,6 +97,8 @@ export interface SubagentPlan {
   readonly actionablePrompt: string
   /** Engineering and OSS-First guidelines for direct in-session execution. */
   readonly directExecutionGuidelines: string
+  /** Zero-Bloat Orchestration and 5-minute Sub-Agent Watchdog directives for coordinator workflows. */
+  readonly orchestrationGuidelines: string
   /** Worker payload for `define_subagent`. */
   readonly defineSubagentPayload: SubagentDefinitionSpec
   /** Worker payload for `invoke_subagent`. */
@@ -631,6 +633,37 @@ const VERIFIER_SUBAGENT_NAME = 'dsh_independent_verifier'
 const VERIFIER_SUBAGENT_ROLE = 'Independent Adversarial Verifier'
 const VERIFIER_SUBAGENT_DESCRIPTION = 'Read-only independent verifier that audits Worker diffs, file-ownership isolation, OSS-First compliance, invariants, and verification outputs from a fresh context'
 
+/**
+ * Server-level Smart Routing, Zero-Bloat Orchestration, Sub-Agent Watchdog, and OSS-First
+ * instructions advertised during MCP initialization when `enableTaskAnalyzer` is enabled.
+ */
+export const MCP_SERVER_INSTRUCTIONS = `# DeepSeek Harness MCP Server Instructions
+
+## 1. Direct In-Session Execution (1–2 Files)
+- For localized edits, simple bugfixes, targeted tests, or single-module queries touching **1–2 files**, execute **directly in-session** using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`).
+- Follow DeepSeek Harness engineering discipline: Cordis service architecture, strict TypeScript (\`strict: true\`, \`noImplicitAny\`, no \`as unknown\`, no nested ternaries), capability seams, explicit \`ctx.effect()\` / \`ctx.on()\` disposers, and targeted Vitest checks.
+
+## 2. Sub-Agent Smart Routing (Large / Multi-Stage / Bulk / \`/goal\` Tasks)
+- Delegate via \`define_subagent\` / \`invoke_subagent\` when work spans **3+ files** or **2+ subsystems**, involves **multi-stage workflows**, performs **bulk/batch generation**, runs **\`/goal\`**, or is explicitly requested (\`"dùng subagent"\`, \`"chạy nền"\`, \`"spawn subagent"\`, \`"/teamwork"\`).
+- **Disjoint File-Ownership Workers**: Partition targets into non-overlapping \`ownedFiles\` slices so parallel Workers never edit the same file.
+- **Independent Adversarial Verifier**: Pair Workers with \`dsh_independent_verifier\` (\`EnableWriteTools: false\`, fresh context) to audit diffs, ownership isolation, OSS-First reuse, invariants, and test outputs before final reporting.
+
+## 3. Zero-Bloat Orchestration
+- **Zero-Data-In-Main**: Main Agent must never call \`read_file\` or \`edit_file\` directly on large data files (\`> 100\` lines such as JSON, datasets, or staging files); delegate sample inspection and post-Verifier fixes to dedicated Worker/Fixer Sub-Agents.
+- **Shared Brief File**: When dispatching \`>= 2\` Sub-Agents with shared rules, write common instructions once to a scratch brief file (\`_brief.md\`) and keep each \`invoke_subagent\` \`Prompt\` to \`3–5\` lines referencing brief, input, and output paths.
+- **Summary-Only Report**: Write detailed audit error lists to \`_audit_report.md\` in scratch; return at most \`<= 5\` summary lines to Main Agent (\`STATUS: DONE\`, PASS/FAIL verdict, error count, \`_audit_report.md\` path) so a Fixer Sub-Agent reads and patches it.
+- **Prefer \`run_workflow\` & Early Session Rotation**: Prefer \`run_workflow\` for batch multi-file/multi-stage tasks; limit chained autonomous sessions to \`1–2\` heavy stages or rotate near \`~150\` steps / \`~50%\` context window by committing/pushing cleanly and calling \`ConversationService/CreateConversation\` (UTF-8 Python) with the same \`projectId\`.
+
+## 4. Watchdog & Clean Shutdown
+- **5-Minute Watchdog**: Set \`schedule(DurationSeconds=300, TimerCondition='any')\` whenever launching parallel Sub-Agents.
+- **Active Ping & Recovery**: After 5 minutes without complete reports, call \`manage_subagents(Action='list')\`, inspect expected disk outputs, and call \`send_message\` to verify liveness; take over completed outputs immediately or replace Sub-Agents stalled \`> 10\` minutes.
+- **\`STATUS: DONE\` Contract**: Every Sub-Agent must finish with a final message containing \`STATUS: DONE\`, modified file paths, and check results (never exit silently).
+- **Clean Shutdown**: Before reporting completion to the user, Main Agent must call \`manage_subagents(Action='kill_all')\` (excluding \`browser\` when tab state is needed).
+
+## 5. OSS-First Rule & \`run_harness_task\` Usage
+- Prefer standard, actively maintained open-source libraries/frameworks or Node.js built-ins over hand-rolling custom parsers, validators, state machines, protocols, or utilities.
+- Call \`run_harness_task\` with \`{ "task": "...", "scope": "...", "changedFiles": [...], "mode": "auto" | "direct" | "subagent" }\` to obtain Smart Routing, subsystem detection, targeted checks, and Worker/Verifier + Zero-Bloat/Watchdog orchestration plans.`
+
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
 }
@@ -813,7 +846,11 @@ export function analyzeTaskAndSynthesizeSubagent(
 
   const workerIsolationRule = `Disjoint File-Ownership Isolation:
 - Edit ONLY the explicit ownedFiles / paths assigned to your worker slice.
-- Never modify files assigned to sibling workers or outside your slice; escalate cross-slice interface needs to the coordinator.`
+- Never modify files assigned to sibling workers or outside your slice; escalate cross-slice interface needs to the coordinator.
+
+Zero-Bloat & Watchdog Reporting Contract:
+- Shared Brief: Read any coordinator-referenced scratch brief (_brief.md) before starting; keep outputs scoped to your assigned files without duplicating large instructions.
+- STATUS: DONE Contract: Never exit silently; conclude your final message with STATUS: DONE, modified file paths, and check results, and answer coordinator send_message liveness pings promptly.`
 
   const systemPrompt = `You are a standardized DeepSeek Harness Worker Engineer.\n${baseSystemGuidelines}\n\nCategory Focus (${profile.categoryName}):\n${profile.specializedGuidelines}\n\n${workerIsolationRule}`
   let verificationLine = 'N/A (read-only research)'
@@ -824,26 +861,31 @@ export function analyzeTaskAndSynthesizeSubagent(
   if (changedFiles.length > 0) {
     ownedScopeHint = changedFiles.join(', ')
   }
-  const actionablePrompt = `Execute your assigned Worker slice strictly following DeepSeek Harness engineering and OSS-First standards:
-Task Description: "${task}"
+  const actionablePrompt = `Read shared brief (if provided: <scratch/_brief.md>) and execute "${task}" following DeepSeek Harness & OSS-First standards.
 Owned Files Scope (Edit Only These): ${ownedScopeHint}
-Detected Subsystems: ${detectedSubsystems.join(', ')}
-Recommended Verification: ${verificationLine}`
+Detected Subsystems: ${detectedSubsystems.join(', ')} | Verification: ${verificationLine}
+Deliverable: End your final message with STATUS: DONE, modified file paths, and check results (never exit silently).`
   const directExecutionGuidelines = `${baseSystemGuidelines}\n\n### Category Focus (${profile.categoryName}):\n${profile.specializedGuidelines}`
 
+  const orchestrationGuidelines = `1. Zero-Data-In-Main: Never call read_file or edit_file directly on large data files (> 100 lines such as JSON, datasets, or staging files); delegate sample inspection and post-Verifier fixes to dedicated Worker or Fixer Sub-Agents.
+2. Shared Brief File: When dispatching >= 2 Sub-Agents with shared rules, write common instructions once to a scratch brief file (_brief.md) and keep each invoke_subagent Prompt to 3–5 lines referencing brief, input, and output paths.
+3. Summary-Only Report: Write detailed audit error lists to _audit_report.md in scratch; require <= 5 summary lines to Main Agent (STATUS: DONE, PASS/FAIL verdict, error count, _audit_report.md path) so a Fixer Sub-Agent reads and patches failures.
+4. Prefer run_workflow & Early Session Rotation: Prefer run_workflow for batch multi-file/multi-stage tasks; cap chained autonomous sessions at 1–2 heavy stages or rotate near ~150 steps / ~50% context window by committing/pushing cleanly and calling ConversationService/CreateConversation (UTF-8 Python) with the same projectId.
+5. 5-Minute Watchdog & Active Ping: Immediately set schedule(DurationSeconds=300, TimerCondition='any') when launching parallel Sub-Agents. After 5 minutes without complete reports, call manage_subagents(Action='list'), check expected disk outputs, and send_message to ping liveness; take over finished outputs immediately or replace Sub-Agents stalled > 10 minutes.
+6. STATUS: DONE & Clean Shutdown: Require every Sub-Agent to end with STATUS: DONE, modified file paths, and check results (never exit silently), and call manage_subagents(Action='kill_all') (excluding browser when tab state is needed) before reporting completion.`
+
   const verifierSystemPrompt = `You are the Independent Adversarial Verifier for DeepSeek Harness.
-1. Independent Context: Audit Worker deliverables skeptically without authoring bias; never modify Worker implementation files (read-only audit).
+1. Independent Context: Audit Worker deliverables skeptically without authoring bias; never modify Worker implementation files (EnableWriteTools: false; read-only audit).
 2. File-Ownership Audit: Confirm edits remained strictly inside each Worker's disjoint ownedFiles slice with no unintended cross-file regressions.
 3. OSS-First Audit: Flag any hand-rolled parser, validator, protocol, or utility that should reuse a standard open-source package or existing repo helper.
 4. Contract & Edge-Case Audit: Check Cordis ctx.effect()/ctx.on() ownership, capability seams, strict TypeScript rules, error paths, and boundary cases.
-5. Evidence Gate: Verify real execution outcomes for ${verificationLine}. Report PASS or FAIL with exact file:// line references.`
+5. Evidence Gate: Verify real execution outcomes for ${verificationLine}.
+6. Summary-Only Report & STATUS: DONE: Write detailed audit error lists with exact file:// line references to scratch _audit_report.md (or return a separate detailed findings block if host blocks scratch writes), and reply to Main Agent in <= 5 lines with STATUS: DONE, PASS/FAIL verdict, error count, and _audit_report.md path so a Fixer Sub-Agent can patch failures.`
 
-  const verifierPrompt = `Independently verify Worker deliverables for the following task without editing Worker files:
-Task Description: "${task}"
-Expected Worker Scope: ${ownedScopeHint}
-Detected Subsystems: ${detectedSubsystems.join(', ')}
+  const verifierPrompt = `Independently verify "${task}" (read shared brief <scratch/_brief.md> if present) without editing Worker files.
+Expected Worker Scope: ${ownedScopeHint} | Subsystems: ${detectedSubsystems.join(', ')}
 Required Verification Evidence: ${verificationLine}
-Deliverable: Adversarial review report with PASS/FAIL verdict, missed edge cases, OSS-First findings, and file:// citations.`
+Deliverable: Write detailed findings to <scratch/_audit_report.md> (or separate findings block) and reply in <= 5 lines: STATUS: DONE, PASS/FAIL verdict, error count, and _audit_report.md path.`
 
   const verifier: VerifierSubagentPlan = {
     subagentName: VERIFIER_SUBAGENT_NAME,
@@ -881,6 +923,7 @@ Deliverable: Adversarial review report with PASS/FAIL verdict, missed edge cases
     systemPrompt,
     actionablePrompt,
     directExecutionGuidelines,
+    orchestrationGuidelines,
     defineSubagentPayload: {
       Name: profile.subagentName,
       Description: profile.description,
@@ -960,10 +1003,13 @@ ${JSON.stringify(plan.verifier.defineSubagentPayload, null, 2)}
 ${JSON.stringify(plan.verifier.invokeSubagentPayload, null, 2)}
 \`\`\`
 
-## ⚡ 5. ORCHESTRATION ACTIONS FOR COORDINATOR
+## ⚡ 5. ORCHESTRATION ACTIONS FOR COORDINATOR (ZERO-BLOAT & WATCHDOG)
 1. Partition target files into disjoint \`ownedFiles\` slices so parallel Workers never edit the same file.
-2. Call \`define_subagent\` + \`invoke_subagent\` for each Worker with its isolated \`Owned Files Scope\` and OSS-First + verification requirements.
-3. Run ${checksLine}, then invoke \`${plan.verifier.subagentName}\` in a fresh context to adversarially audit Worker diffs, invariants, and test outputs before final reporting.
+2. Call \`define_subagent\` + \`invoke_subagent\` for each Worker with its isolated \`Owned Files Scope\` and OSS-First + verification requirements, and arm the 5-minute Watchdog immediately.
+3. Run ${checksLine}, then invoke \`${plan.verifier.subagentName}\` (\`EnableWriteTools: false\`) in a fresh context to adversarially audit Worker diffs, invariants, and test outputs before final reporting.
+
+### Zero-Bloat Orchestration & Sub-Agent Watchdog Directives
+${plan.orchestrationGuidelines}
 `
   }
 
@@ -982,7 +1028,7 @@ ${plan.directExecutionGuidelines}
 
 ## ⚡ 3. EXECUTION & SMART ROUTING ESCALATION RULES
 - **Small / Localized Path (1–2 files)**: Execute immediately in this session using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`). Prefer maintained OSS libraries/frameworks over hand-rolling.
-- **Auto-Escalation to SubAgents**: If scope expands to **3+ files**, **cross-subsystem edits**, **multi-stage workflows**, **bulk data generation**, or **\`/goal\`**, call \`run_harness_task\` with \`mode: "subagent"\` and orchestrate disjoint-file-ownership Workers + \`dsh_independent_verifier\`.
+- **Auto-Escalation to SubAgents**: If scope expands to **3+ files**, **cross-subsystem edits**, **large data files (> 100 lines)**, **multi-stage workflows**, **bulk data generation**, or **\`/goal\`**, call \`run_harness_task\` with \`mode: "subagent"\` and orchestrate disjoint-file-ownership Workers + \`dsh_independent_verifier\`.
 `
 }
 
@@ -994,7 +1040,7 @@ export function createRunHarnessTaskTool(): ToolDefinition {
   return defineTool({
     name: 'run_harness_task',
     host: 'independent',
-    description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, while enforcing OSS-First dependency reuse and targeted verification checks.',
+    description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, emitting Zero-Bloat Orchestration, 5-minute Watchdog, OSS-First, and verification directives.',
     parameters: {
       task: {
         type: 'string',
