@@ -203,9 +203,15 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   },
   {
     id: 'packages/session',
-    pathPrefixes: ['packages/session/', 'packages/session-query/'],
-    keywords: ['session', 'jsonl', 'sqlite', 'persistence', 'projection', 'tool-session-control', 'session-query'],
+    pathPrefixes: ['packages/session/'],
+    keywords: ['session', 'jsonl', 'sqlite', 'persistence', 'projection', 'tool-session-control', 'session-data', 'session-data-persisted'],
     checkCommand: 'pnpm exec vitest run packages/session',
+  },
+  {
+    id: 'packages/session-query',
+    pathPrefixes: ['packages/session-query/'],
+    keywords: ['session-query', 'packages/session-query', 'session-query/'],
+    checkCommand: 'pnpm exec vitest run packages/session-query',
   },
   {
     id: 'packages/compaction',
@@ -252,7 +258,7 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/fs',
     pathPrefixes: ['packages/fs/'],
-    keywords: ['fs-local', 'fs-patch', 'fs-sandbox', 'tool-fs', 'str-replace', 'fs/'],
+    keywords: ['fs-local', 'fs-patch', 'fs-sandbox', 'fs-exec-host', 'tool-fs', 'str-replace', 'fs/'],
     checkCommand: 'pnpm exec vitest run packages/fs',
   },
   {
@@ -264,7 +270,7 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/skill',
     pathPrefixes: ['packages/skill/'],
-    keywords: ['skill-office', 'skill-badge', 'skill/'],
+    keywords: ['skill-office', 'skill-filesystem', 'tool-skill', 'tool-workspace-dependencies', 'packages/skill', 'skill/'],
     checkCommand: 'pnpm exec vitest run packages/skill',
   },
   {
@@ -276,13 +282,13 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/browser-use',
     pathPrefixes: ['packages/browser-use/'],
-    keywords: ['browser-use', 'playwright-mcp', 'stagehand'],
+    keywords: ['browser-use', 'packages/browser-use', 'browser-use/'],
     checkCommand: 'pnpm exec vitest run packages/browser-use',
   },
   {
     id: 'packages/computer-use',
     pathPrefixes: ['packages/computer-use/'],
-    keywords: ['computer-use', 'cua-'],
+    keywords: ['computer-use', 'cua-', 'cua-macos', 'cua-windows', 'cua-mcp', 'cua-animations', 'app-cast'],
     checkCommand: 'pnpm exec vitest run packages/computer-use',
   },
   {
@@ -298,10 +304,10 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
     checkCommand: 'pnpm exec vitest run packages/document',
   },
   {
-    id: 'packages/workflow',
-    pathPrefixes: ['packages/workflow/', 'packages/schedule/'],
-    keywords: ['workflow', 'schedule', 'tool-schedule', 'tool-ralph'],
-    checkCommand: 'pnpm exec vitest run packages/workflow packages/schedule',
+    id: 'packages/schedule',
+    pathPrefixes: ['packages/schedule/'],
+    keywords: ['schedule', 'tool-schedule', 'packages/schedule', 'schedule/'],
+    checkCommand: 'pnpm exec vitest run packages/schedule',
   },
   {
     id: 'packages/client',
@@ -312,7 +318,7 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/host',
     pathPrefixes: ['packages/host/'],
-    keywords: ['webserver', 'directory-picker', 'plugin-inventory', 'authentication-', 'host/'],
+    keywords: ['webserver', 'directory-picker', 'plugin-inventory', 'authentication-', 'device-hub', 'host/'],
     checkCommand: 'pnpm exec vitest run packages/host',
   },
   {
@@ -366,7 +372,7 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/bundle',
     pathPrefixes: ['packages/bundle/'],
-    keywords: ['official-bundles', 'packages/bundle', 'bundle/'],
+    keywords: ['official-bundles', 'sdk-preset', 'packages/bundle', 'bundle/'],
     checkCommand: 'pnpm exec vitest run packages/bundle',
   },
   {
@@ -396,7 +402,7 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/account',
     pathPrefixes: ['packages/account/'],
-    keywords: ['packages/account', 'account/'],
+    keywords: ['deepseek-chat-import', 'packages/account', 'account/'],
     checkCommand: 'pnpm exec vitest run packages/account',
   },
   {
@@ -426,8 +432,94 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
   {
     id: 'packages/experimental',
     pathPrefixes: ['packages/experimental/'],
-    keywords: ['forge', 'liveshare', 'session-auto-resume', 'environment-', 'experimental/'],
+    keywords: [
+      'forge',
+      'liveshare',
+      'session-auto-resume',
+      'exec-host',
+      'exec-host-',
+      'client-ui-exec-host',
+      'slot-inspector',
+      'client-ui-slot-inspector',
+      'skill-badge',
+      'browser-use-playwright-mcp',
+      'browser-use-chrome-devtools-mcp',
+      'browser-use-runtime',
+      'browser-use-stagehand-native',
+      'tool-terminal',
+      'terminal-panel',
+      'subagent-oar',
+      'tool-subagent-oar',
+      'tool-session-query',
+      'experimental/',
+    ],
     checkCommand: 'pnpm exec vitest run packages/experimental',
+  },
+  {
+    id: 'packages/deliverables',
+    pathPrefixes: ['packages/deliverables/'],
+    keywords: ['deliverables', 'deliverable-file-references', 'tool-present', 'workspace-changes', 'packages/deliverables', 'deliverables/'],
+    checkCommand: 'pnpm exec vitest run packages/deliverables',
+  },
+  {
+    id: 'packages/context',
+    pathPrefixes: ['packages/context/'],
+    keywords: ['agent-instructions', 'file-reference', 'harness-dev-context', 'latest-reminder', 'progress-updates', 'session-reference', 'time-context', 'tmux-context', 'working-directory-context', 'packages/context', 'context/'],
+    checkCommand: 'pnpm exec vitest run packages/context',
+  },
+  {
+    id: 'packages/storage',
+    pathPrefixes: ['packages/storage/'],
+    keywords: ['storage-domain', 'storage-json', 'storage-sqlite', 'packages/storage', 'storage/'],
+    checkCommand: 'pnpm exec vitest run packages/storage',
+  },
+  {
+    id: 'packages/identity',
+    pathPrefixes: ['packages/identity/'],
+    keywords: ['anonymous-user-id', 'packages/identity', 'identity/'],
+    checkCommand: 'pnpm exec vitest run packages/identity',
+  },
+  {
+    id: 'packages/jobs',
+    pathPrefixes: ['packages/jobs/'],
+    keywords: ['jobs-local', 'tool-jobs', 'packages/jobs', 'jobs/'],
+    checkCommand: 'pnpm exec vitest run packages/jobs',
+  },
+  {
+    id: 'packages/spill',
+    pathPrefixes: ['packages/spill/'],
+    keywords: ['spill-local', 'spill-policy', 'packages/spill', 'spill/'],
+    checkCommand: 'pnpm exec vitest run packages/spill',
+  },
+  {
+    id: 'packages/attachment',
+    pathPrefixes: ['packages/attachment/'],
+    keywords: ['attachment-local', 'packages/attachment', 'attachment/'],
+    checkCommand: 'pnpm exec vitest run packages/attachment',
+  },
+  {
+    id: 'packages/typert',
+    pathPrefixes: ['packages/typert/'],
+    keywords: ['typert', 'packages/typert', 'typert/'],
+    checkCommand: 'pnpm exec vitest run packages/typert',
+  },
+  {
+    id: 'packages/telemetry',
+    pathPrefixes: ['packages/telemetry/'],
+    keywords: ['telemetry', 'otel', 'host-environment', 'packages/telemetry', 'telemetry/'],
+    checkCommand: 'pnpm exec vitest run packages/telemetry',
+  },
+  {
+    id: 'packages/shared-texture',
+    pathPrefixes: ['packages/shared-texture/'],
+    keywords: ['shared-texture', 'frame-forwarding', 'packages/shared-texture', 'shared-texture/'],
+    checkCommand: 'pnpm exec vitest run packages/shared-texture',
+  },
+  {
+    id: 'packages/test-support',
+    pathPrefixes: ['packages/test-support/'],
+    keywords: ['test-support', 'agent-loop-testkit', 'llm-mock-server', 'llm-replay', 'loader-smoke', 'remote-mock', 'session-snapshot', 'tool-testkit', 'packages/test-support', 'test-support/'],
+    checkCommand: 'pnpm exec vitest run packages/test-support',
   },
   {
     id: 'vendor/im',
@@ -546,9 +638,12 @@ function escapeRegExp(literal: string): string {
 function matchesKeyword(text: string, keyword: string): boolean {
   const escaped = escapeRegExp(keyword)
   const isPrefixToken = keyword.endsWith('-') || keyword.endsWith('/')
-  const pattern = isPrefixToken
-    ? `(?<![\\p{L}\\p{N}_])${escaped}`
-    : `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`
+  let pattern: string
+  if (isPrefixToken) {
+    pattern = `(?<![\\p{L}\\p{N}_-])${escaped}`
+  } else {
+    pattern = `(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`
+  }
   return new RegExp(pattern, 'u').test(text)
 }
 
@@ -663,9 +758,10 @@ export function analyzeTaskAndSynthesizeSubagent(
 ): SubagentPlan {
   const normalizedTask = task.toLowerCase()
   const normalizedScope = (options.scope ?? '').toLowerCase()
-  const normalizedSearchText = normalizedScope.length > 0
-    ? `${normalizedTask} ${normalizedScope}`
-    : normalizedTask
+  let normalizedSearchText = normalizedTask
+  if (normalizedScope.length > 0) {
+    normalizedSearchText = `${normalizedTask} ${normalizedScope}`
+  }
   const changedFiles = (options.changedFiles ?? [])
     .map(normalizePath)
     .filter(file => file.length > 0)
@@ -690,9 +786,10 @@ export function analyzeTaskAndSynthesizeSubagent(
     matchedRules.length,
   )
 
-  const detectedSubsystems = matchedRules.length > 0
-    ? matchedRules.map(rule => rule.id)
-    : ['workspace-general']
+  let detectedSubsystems = ['workspace-general']
+  if (matchedRules.length > 0) {
+    detectedSubsystems = matchedRules.map(rule => rule.id)
+  }
   const recommendedChecks = [
     ...new Set([
       ...matchedRules.map(rule => rule.checkCommand),
@@ -703,7 +800,10 @@ export function analyzeTaskAndSynthesizeSubagent(
     recommendedChecks.push('pnpm run typecheck')
   }
 
-  const checkSummary = recommendedChecks.length > 0 ? recommendedChecks.join(', ') : 'read-only inspection'
+  let checkSummary = 'read-only inspection'
+  if (recommendedChecks.length > 0) {
+    checkSummary = recommendedChecks.join(', ')
+  }
   const baseSystemGuidelines = `1. Architectural Discipline: Respect Cordis service architecture. Services default-export their class; function plugins named-export (name, inject, Config, apply).
 2. OSS-First (No Reinventing): Prefer standard, actively maintained open-source libraries/frameworks or Node built-ins over hand-rolling custom parsers, validators, state machines, or utilities (per AGENTS.md dependency policy).
 3. Type Safety & Contracts: Maintain strict TypeScript typings (strict: true, noImplicitAny, no assertions to unknown, no nested ternaries) and concise JSDoc (@param/@returns).
@@ -716,12 +816,14 @@ export function analyzeTaskAndSynthesizeSubagent(
 - Never modify files assigned to sibling workers or outside your slice; escalate cross-slice interface needs to the coordinator.`
 
   const systemPrompt = `You are a standardized DeepSeek Harness Worker Engineer.\n${baseSystemGuidelines}\n\nCategory Focus (${profile.categoryName}):\n${profile.specializedGuidelines}\n\n${workerIsolationRule}`
-  const verificationLine = recommendedChecks.length > 0
-    ? recommendedChecks.join('; ')
-    : 'N/A (read-only research)'
-  const ownedScopeHint = changedFiles.length > 0
-    ? changedFiles.join(', ')
-    : '<assign disjoint ownedFiles list for this worker>'
+  let verificationLine = 'N/A (read-only research)'
+  if (recommendedChecks.length > 0) {
+    verificationLine = recommendedChecks.join('; ')
+  }
+  let ownedScopeHint = '<assign disjoint ownedFiles list for this worker>'
+  if (changedFiles.length > 0) {
+    ownedScopeHint = changedFiles.join(', ')
+  }
   const actionablePrompt = `Execute your assigned Worker slice strictly following DeepSeek Harness engineering and OSS-First standards:
 Task Description: "${task}"
 Owned Files Scope (Edit Only These): ${ownedScopeHint}
@@ -806,12 +908,14 @@ Deliverable: Adversarial review report with PASS/FAIL verdict, missed edge cases
  * @returns Formatted Markdown guidance for the calling agent.
  */
 export function formatMcpAnalysisResponse(task: string, plan: SubagentPlan): string {
-  const checksLine = plan.recommendedChecks.length > 0
-    ? plan.recommendedChecks.map(cmd => `\`${cmd}\``).join(', ')
-    : 'Read-only inspection (no build/test required)'
-  const changedFilesLine = plan.changedFiles.length > 0
-    ? `\n- **Changed Files**: ${plan.changedFiles.map(file => `\`${file}\``).join(', ')}`
-    : ''
+  let checksLine = 'Read-only inspection (no build/test required)'
+  if (plan.recommendedChecks.length > 0) {
+    checksLine = plan.recommendedChecks.map(cmd => `\`${cmd}\``).join(', ')
+  }
+  let changedFilesLine = ''
+  if (plan.changedFiles.length > 0) {
+    changedFilesLine = `\n- **Changed Files**: ${plan.changedFiles.map(file => `\`${file}\``).join(', ')}`
+  }
 
   if (plan.executionMode === 'subagent') {
     const writePermissionText = plan.enableWriteTools
@@ -889,6 +993,7 @@ ${plan.directExecutionGuidelines}
 export function createRunHarnessTaskTool(): ToolDefinition {
   return defineTool({
     name: 'run_harness_task',
+    host: 'independent',
     description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, while enforcing OSS-First dependency reuse and targeted verification checks.',
     parameters: {
       task: {

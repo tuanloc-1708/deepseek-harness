@@ -9,6 +9,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { McpServer, type Tool } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { ToolCallId, type ContentBlock } from '@deepseek-ai/dsh-llm'
 import { projectToolSchema, type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import {
@@ -35,6 +36,27 @@ export type {
 
 /** Transport accepted by {@link McpServerService.connect}. */
 export type McpServerTransport = Parameters<McpServer['connect']>[0]
+
+/** Machine-routable error code emitted by {@link McpServerService}. */
+export type McpServerErrorCode = 'MCP_SERVER_ALREADY_CONNECTED'
+
+/** Coded failure thrown when an {@link McpServerService} lifecycle invariant is violated. */
+export class McpServerError extends HarnessError {
+  /** Stable machine-routing failure code. */
+  override readonly code: McpServerErrorCode
+
+  /**
+   * Create an {@link McpServerError}.
+   * @param message - Human-readable failure description.
+   * @param code - Stable machine-routing error code.
+   * @param options - Optional standard error options including cause.
+   */
+  constructor(message: string, code: McpServerErrorCode, options?: ErrorOptions) {
+    super(message, code, options)
+    this.name = 'McpServerError'
+    this.code = code
+  }
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -63,7 +85,7 @@ export interface ResolvedMcpServerConfig {
 }
 
 const DEFAULT_SERVER_NAME = 'deepseek-harness'
-const DEFAULT_SERVER_VERSION = '0.2.3-alpha.4'
+const DEFAULT_SERVER_VERSION = '0.3.0-rc.4'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -92,10 +114,16 @@ function formatToolResult(outcome: ToolExecutionResult): {
   isError: boolean
 } {
   if (outcome.isError) {
-    const content = outcome.content.length > 0
-      ? formatContentBlocks(outcome.content)
-      : [{ type: 'text' as const, text: outcome.error.message }]
-    return { content, isError: true }
+    if (outcome.content.length > 0) {
+      return {
+        content: formatContentBlocks(outcome.content),
+        isError: true,
+      }
+    }
+    return {
+      content: [{ type: 'text', text: outcome.error.message }],
+      isError: true,
+    }
   }
 
   if (outcome.content.length > 0) {
@@ -105,9 +133,12 @@ function formatToolResult(outcome: ToolExecutionResult): {
     }
   }
 
-  const fallbackText = typeof outcome.value === 'string'
-    ? outcome.value
-    : JSON.stringify(outcome.value, null, 2)
+  let fallbackText: string
+  if (typeof outcome.value === 'string') {
+    fallbackText = outcome.value
+  } else {
+    fallbackText = JSON.stringify(outcome.value, null, 2)
+  }
   return {
     content: [{ type: 'text', text: fallbackText }],
     isError: false,
@@ -132,6 +163,9 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
   readonly server: McpServer
   private callSeq = 0
   private connected = false
+  private connectingPromise: Promise<void> | undefined
+  private closingPromise: Promise<void> | undefined
+  private closedPromise: Promise<void> | undefined
 
   constructor(ctx: Context, config: ResolvedMcpServerConfig) {
     super(ctx, 'mcpServer')
@@ -155,9 +189,10 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
         })
       })
 
-      const disposeAnalyzer = this.spec.enableTaskAnalyzer
-        ? this.ctx.tools.register(createRunHarnessTaskTool())
-        : undefined
+      let disposeAnalyzer: (() => void) | undefined
+      if (this.spec.enableTaskAnalyzer) {
+        disposeAnalyzer = this.ctx.tools.register(createRunHarnessTaskTool())
+      }
 
       return async () => {
         disposeChangeListener()
@@ -182,7 +217,16 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
 
     this.server.server.setRequestHandler('tools/call', async (request, context) => {
       const { name: toolName, arguments: rawArgs } = request.params
-      const args: Record<string, unknown> = isRecord(rawArgs) ? rawArgs : {}
+      if (rawArgs !== undefined && !isRecord(rawArgs)) {
+        return {
+          content: [{ type: 'text', text: 'MCP tool arguments must be a JSON object' }],
+          isError: true,
+        }
+      }
+      let args: Record<string, unknown> = {}
+      if (rawArgs !== undefined) {
+        args = rawArgs
+      }
       const callId = ToolCallId(`mcp-${Date.now()}-${++this.callSeq}`)
 
       const batch = await this.ctx.tools.execute({
@@ -217,38 +261,102 @@ export class McpServerService extends Service<ResolvedMcpServerConfig> {
    * Connect the MCP server to an arbitrary MCP transport (stdio, in-memory, or HTTP).
    * @param transport - MCP transport instance to attach.
    * @returns Promise that resolves once the transport handshake is bound.
+   * @throws {@link McpServerError} with code `MCP_SERVER_ALREADY_CONNECTED` when already connected, connecting, or closing.
    */
   async connect(transport: McpServerTransport): Promise<void> {
-    await this.server.connect(transport)
-    this.connected = true
+    if (this.connected || this.connectingPromise !== undefined || this.closingPromise !== undefined) {
+      throw new McpServerError('MCP server is already connected, connecting, or closing', 'MCP_SERVER_ALREADY_CONNECTED')
+    }
+    const previousOnClose = transport.onclose
+    let resolveClosed!: () => void
+    const closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve
+    })
+    transport.onclose = () => {
+      this.connected = false
+      try {
+        previousOnClose?.()
+      } finally {
+        resolveClosed()
+      }
+    }
+    this.closedPromise = closed
+    const attempt = (async () => {
+      // Yield one microtask so `this.connectingPromise` is bound before `server.connect` runs or throws.
+      await Promise.resolve()
+      try {
+        await this.server.connect(transport)
+        this.connected = true
+      } catch (error: unknown) {
+        transport.onclose = previousOnClose
+        this.closedPromise = undefined
+        resolveClosed()
+        throw error
+      } finally {
+        this.connectingPromise = undefined
+      }
+    })()
+    this.connectingPromise = attempt
+    await attempt
   }
 
   /**
-   * Close the active MCP transport connection if connected.
+   * Close the active MCP transport connection if connected or connecting.
+   * Concurrent calls share the active close operation.
    * @returns Promise that resolves once the underlying server closes.
    */
   async close(): Promise<void> {
-    if (!this.connected) return
-    this.connected = false
-    await this.server.close()
+    if (this.closingPromise !== undefined) {
+      await this.closingPromise
+      return
+    }
+    if (!this.connected && this.connectingPromise === undefined) {
+      return
+    }
+    const runClose = async (): Promise<void> => {
+      try {
+        if (this.connectingPromise !== undefined) {
+          try {
+            await this.connectingPromise
+          } catch (_connectFailed) {
+            // A failed connection attempt already restored the transport and cleared state.
+          }
+        }
+        if (!this.connected) {
+          return
+        }
+        try {
+          await this.server.close()
+        } finally {
+          this.connected = false
+        }
+      } finally {
+        this.closingPromise = undefined
+      }
+    }
+    this.closingPromise = runClose()
+    await this.closingPromise
+  }
+
+  /**
+   * Wait for the active transport connection to close.
+   * @returns Promise that resolves once the active transport closes, or immediately when no transport has been connected.
+   */
+  whenClosed(): Promise<void> {
+    if (this.closedPromise !== undefined) {
+      return this.closedPromise
+    }
+    return Promise.resolve()
   }
 
   /**
    * Connect the MCP server to a `StdioServerTransport` over process `stdin` and `stdout`.
-   * Exits cleanly when the parent client closes the stdio pipe.
+   * Callers use {@link whenClosed} to tear down the host context when the pipe closes.
    * @returns Promise that resolves once the stdio transport is connected.
    */
   /* v8 ignore start -- process stdio transport glue is exercised by the bin entrypoint */
   async startStdio(): Promise<void> {
     const transport = new StdioServerTransport()
-    transport.onclose = () => {
-      this.connected = false
-      void Promise.resolve(this.ctx.fiber.dispose()).catch((err: unknown) => {
-        console.error('Error disposing dsh-mcp-server context on stdio close:', err)
-      }).finally(() => {
-        process.exit(0)
-      })
-    }
     transport.onerror = (err: Error) => {
       console.error('MCP StdioServerTransport error:', err)
     }

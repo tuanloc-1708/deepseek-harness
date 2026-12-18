@@ -18,6 +18,9 @@
       "path": "../../../vendor/schemastery"
     },
     {
+      "path": "../../util/error"
+    },
+    {
       "path": "../../llm/llm"
     },
     {
@@ -28,6 +31,9 @@
     },
     {
       "path": "../../core/system-prompt"
+    },
+    {
+      "path": "../../session/session-data-persisted"
     },
     {
       "path": "../../session/session-projection"

@@ -56,22 +56,45 @@ const toolSchema = {
   },
 }
 
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function readExistingMcpConfig(configFile) {
   if (!fs.existsSync(configFile)) return { mcpServers: {} }
   const raw = fs.readFileSync(configFile, 'utf8').trim()
   if (!raw) return { mcpServers: {} }
+
+  let parsed
   try {
-    const parsed = JSON.parse(raw)
-    if (typeof parsed === 'object' && parsed !== null) {
-      return {
-        ...parsed,
-        mcpServers: typeof parsed.mcpServers === 'object' && parsed.mcpServers !== null ? parsed.mcpServers : {},
-      }
-    }
+    parsed = JSON.parse(raw)
   } catch (error) {
-    void error
+    let reason = String(error)
+    if (error instanceof Error) reason = error.message
+    throw new Error(
+      `Invalid JSON in existing MCP config at ${configFile} (${reason}); refusing to overwrite existing configuration.`,
+      { cause: error },
+    )
   }
-  return { mcpServers: {} }
+
+  if (!isPlainObject(parsed)) {
+    throw new Error(
+      `Invalid MCP config at ${configFile}: top-level value must be a JSON object; refusing to overwrite existing configuration.`,
+    )
+  }
+
+  if (parsed.mcpServers !== undefined && !isPlainObject(parsed.mcpServers)) {
+    throw new Error(
+      `Invalid MCP config at ${configFile}: "mcpServers" must be a JSON object; refusing to overwrite existing configuration.`,
+    )
+  }
+
+  let mcpServers = {}
+  if (parsed.mcpServers !== undefined) mcpServers = { ...parsed.mcpServers }
+  return {
+    ...parsed,
+    mcpServers,
+  }
 }
 
 const instructionsContent = `# DeepSeek Harness MCP Server Instructions
