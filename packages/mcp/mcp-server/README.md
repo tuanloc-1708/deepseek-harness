@@ -79,11 +79,11 @@ node packages/mcp/mcp-server/lib/bin.js
 
 #### What the model sees
 
-External MCP hosts see every tool exposed by the root registry on `ctx.tools` plus `run_harness_task` when `enableTaskAnalyzer` is `true`. Calling `run_harness_task` with a task description and optional `scope`, `mode`, or `changedFiles` returns structured Markdown directives with detected subsystems, recommended verification commands, and direct-execution or subagent specifications.
+External MCP hosts see every tool exposed by the root registry on `ctx.tools` plus `run_harness_task` when `enableTaskAnalyzer` is `true`. Calling `run_harness_task` with a task description and optional `scope`, `mode`, or `changedFiles` returns structured Markdown directives with Smart Routing decisions, OSS-First guidance, detected subsystems, recommended verification commands, and direct-execution or Worker + Independent Verifier specifications.
 
 #### Token effect
 
-In `direct` mode (the default for `auto` unless explicit subagent delegation is requested), `run_harness_task` omits subagent JSON payloads so multi-session callers receive compact guidance.
+In `direct` mode (selected by `auto` Smart Routing for localized 1–2 file tasks), `run_harness_task` omits subagent JSON payloads so callers receive compact guidance. For large, cross-subsystem, multi-stage, bulk-generation, `/goal`, or explicit subagent tasks, `auto` switches to `subagent` mode and emits disjoint-file-ownership Worker and Independent Verifier JSON payloads.
 
 #### KV Cache effect
 

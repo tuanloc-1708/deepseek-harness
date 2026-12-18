@@ -16,11 +16,22 @@ import {
   createRunHarnessTaskTool,
   type AnalyzeOptions,
   type ExecutionMode,
+  type SubagentDefinitionSpec,
+  type SubagentInvocationSpec,
   type SubagentPlan,
   type TaskCategory,
+  type VerifierSubagentPlan,
 } from './task-analyzer.ts'
 
-export type { AnalyzeOptions, ExecutionMode, SubagentPlan, TaskCategory }
+export type {
+  AnalyzeOptions,
+  ExecutionMode,
+  SubagentDefinitionSpec,
+  SubagentInvocationSpec,
+  SubagentPlan,
+  TaskCategory,
+  VerifierSubagentPlan,
+}
 
 /** Transport accepted by {@link McpServerService.connect}. */
 export type McpServerTransport = Parameters<McpServer['connect']>[0]

@@ -3400,7 +3400,7 @@ export interface McpManagedServerEntry {
 ## `@deepseek-ai/dsh-mcp-server`
 
 - `inject`: `tools`
-- `source`: [`packages/mcp/mcp-server/src/index.ts:45`](../packages/mcp/mcp-server/src/index.ts)
+- `source`: [`packages/mcp/mcp-server/src/index.ts:56`](../packages/mcp/mcp-server/src/index.ts)
 
 ```ts config-catalog
 /** Resolved runtime specification for {@link McpServerService}. */

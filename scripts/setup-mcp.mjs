@@ -12,7 +12,7 @@ const binPath = path.join(rootDir, 'packages', 'mcp', 'mcp-server', 'lib', 'bin.
 
 if (!fs.existsSync(binPath)) {
   console.error(`❌ Error: MCP server binary not found at ${binPath}`)
-  console.error('👉 Run "pnpm --filter @deepseek-ai/dsh-mcp-server build" or "pnpm run build:artifacts" first.')
+  console.error('👉 Run "pnpm run build:artifacts" (or rebuild packages/mcp/mcp-server) first.')
   process.exit(1)
 }
 
@@ -29,7 +29,7 @@ const schemaDirs = [
 
 const toolSchema = {
   name: 'run_harness_task',
-  description: '[DEEPSEEK HARNESS ENGINE] Task analyzer and architecture advisor for DeepSeek Harness. Analyzes tasks, detects affected subsystems, recommends targeted verification checks, and provides direct execution or optional subagent directives.',
+  description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, while enforcing OSS-First dependency reuse and targeted verification checks.',
   parameters: {
     type: 'object',
     properties: {
@@ -40,7 +40,7 @@ const toolSchema = {
       mode: {
         type: 'string',
         enum: ['direct', 'subagent', 'auto'],
-        description: 'Optional execution mode. Defaults to auto (direct in-session execution without subagents unless requested).',
+        description: 'Optional execution mode. Defaults to auto (Smart Routing: direct for 1-2 file tasks; disjoint-ownership subagent Workers + independent Verifier for large, multi-stage, bulk, or /goal tasks).',
       },
       scope: {
         type: 'string',
@@ -77,20 +77,23 @@ function readExistingMcpConfig(configFile) {
 const instructionsContent = `# DeepSeek Harness MCP Server Instructions
 
 ## Engine Overview
-The \`deepseek-harness\` MCP server (v${version}) provides architectural assessment, subsystem detection, targeted check recommendations, and execution planning for this workspace.
+The \`deepseek-harness\` MCP server (v${version}) provides Smart Routing, architectural assessment, OSS-First dependency guidance, subsystem detection, targeted check recommendations, and Worker + Independent Verifier orchestration plans for this workspace.
 
-## WORKFLOW PROTOCOL (MULTI-SESSION OPTIMIZED)
-1. **Direct In-Session Execution (Default Path)**:
-   - For regular tasks, edits, bugfixes, tests, and queries, execute **directly in the current session** using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`, etc.).
+## WORKFLOW PROTOCOL (SMART ROUTING & MULTI-SESSION)
+1. **Direct In-Session Execution (Small Tasks: 1–2 files)**:
+   - For localized edits, simple bugfixes, targeted tests, and single-module queries touching **1–2 files**, execute **directly in the current session** using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`).
    - Follow DeepSeek Harness engineering discipline (Cordis service architecture, strict TypeScript without \`as unknown\` or nested ternaries, capability seams, targeted Vitest checks).
-   - **DO NOT** create or spawn subagents (\`define_subagent\` / \`invoke_subagent\`) for normal tasks. Running subagents concurrently across multiple sessions causes API rate limiting, queue congestion, and progress stalls.
 
-2. **Optional Architectural Guidance**:
-   - Call \`run_harness_task\` with \`{ "task": "...", "scope": "...", "changedFiles": [...] }\` to obtain architectural classification, affected package groups, and targeted verification commands.
-   - By default (\`mode: "auto"\`), it returns compact Direct Execution directives without redundant subagent JSON payloads.
+2. **Sub-Agent Smart Routing (Large / Multi-Stage / Bulk / \`/goal\` Tasks)**:
+   - Automatically **recommend and allow** delegating via \`define_subagent\` / \`invoke_subagent\` when the task spans **3+ files** or **2+ subsystems**, involves **multi-stage workflows**, performs **bulk/batch data generation**, runs **\`/goal\`**, or is explicitly requested by the user (\`"dùng subagent"\`, \`"chạy nền"\`, \`"spawn subagent"\`, \`"/teamwork"\`).
+   - **Disjoint File-Ownership Workers**: Partition target files so each Worker owns a strict, non-overlapping \`ownedFiles\` slice with explicit deliverable expectations; parallel Workers must never edit the same file.
+   - **Independent Adversarial Verifier**: Pair Workers with \`dsh_independent_verifier\` (\`EnableWriteTools: false\`, isolated fresh context) to audit Worker diffs, file-ownership compliance, OSS-First reuse, invariants, edge cases, and test/typecheck evidence before final reporting.
 
-3. **Selective SubAgent Delegation (On-Demand Only)**:
-   - Only delegate to a subagent when explicitly requested by the user (e.g. "dùng subagent", "chạy nền", "spawn subagent") or by passing \`mode: "subagent"\`.
+3. **OSS-First Rule (No Reinventing)**:
+   - Always prefer standard, actively maintained open-source libraries/frameworks (or Node.js built-ins) over hand-rolling custom parsers, validators, state machines, protocols, or utilities.
+
+4. **Architectural Guidance (\`run_harness_task\`)**:
+   - Call \`run_harness_task\` with \`{ "task": "...", "scope": "...", "changedFiles": [...] }\` to obtain Smart Routing decisions, affected package groups, targeted verification commands, and ready-to-use Worker + Verifier JSON payloads when routed to \`subagent\` (or override explicitly via \`mode: "direct" | "subagent"\`).
 `
 
 try {

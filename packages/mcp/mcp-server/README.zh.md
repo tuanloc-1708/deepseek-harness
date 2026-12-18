@@ -79,11 +79,11 @@ node packages/mcp/mcp-server/lib/bin.js
 
 #### 模型看到的内容
 
-外部 MCP 宿主会看到 `ctx.tools` 根注册表暴露的所有工具，并在 `enableTaskAnalyzer` 为 `true` 时看到 `run_harness_task`。调用 `run_harness_task` 并传入任务描述以及可选的 `scope`、`mode` 或 `changedFiles` 参数后，会返回结构化的 Markdown 指引，列出检测到的子系统、推荐验证命令以及直接执行或子智能体规范。
+外部 MCP 宿主会看到 `ctx.tools` 根注册表暴露的所有工具，并在 `enableTaskAnalyzer` 为 `true` 时看到 `run_harness_task`。调用 `run_harness_task` 并传入任务描述以及可选的 `scope`、`mode` 或 `changedFiles` 参数后，会返回结构化的 Markdown 指引，列出 Smart Routing 路由决策、OSS-First 依赖复用规范、检测到的子系统、推荐验证命令以及直接执行或 Worker 与独立验证器规范。
 
 #### Token 影响
 
-在 `direct` 模式（除非明确要求子智能体委派，否则 `auto` 默认采用该模式）下，`run_harness_task` 会省略子智能体 JSON 载荷，从而为多会话调用方提供紧凑指引。
+在 `direct` 模式（`auto` 智能路由为局部 1–2 个文件任务所选模式）下，`run_harness_task` 会省略子智能体 JSON 载荷，以提供紧凑指引。针对跨子系统、多阶段、批量数据生成、`/goal` 或显式请求子智能体的任务，`auto` 会切换至 `subagent` 模式并输出文件所有权隔离的 Worker 与独立验证器 JSON 载荷。
 
 #### KV Cache 影响
 

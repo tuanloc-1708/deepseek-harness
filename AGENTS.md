@@ -2,8 +2,8 @@
 
 ## Multi-session workflow protocol
 
-- **Direct execution by default:** execute routine edits, bugfixes, research, and tests directly in-session with workspace tools; do **not** spawn subagents (`define_subagent` / `invoke_subagent`) unless the user explicitly asks (e.g., "dùng subagent", "chạy nền") or isolated parallel execution is required ([GEMINI.md](GEMINI.md)).
-- **MCP task advisor:** call `run_harness_task` on `deepseek-harness` ([packages/mcp/mcp-server](packages/mcp/mcp-server/README.md)) when architectural classification or targeted check selection is helpful.
+- **Smart routing:** execute small tasks (1–2 files) directly in-session; for large (3+ files or cross-subsystem), multi-stage, bulk-generation, `/goal`, or user-requested tasks, recommend and allow disjoint-file-ownership Worker subagents (`define_subagent` / `invoke_subagent`) paired with an independent adversarial Verifier ([GEMINI.md](GEMINI.md)).
+- **MCP task advisor:** call `run_harness_task` on `deepseek-harness` ([packages/mcp/mcp-server](packages/mcp/mcp-server/README.md)) for Smart Routing, subsystem detection, and targeted verification commands.
 
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
@@ -151,7 +151,7 @@ Real-API tests/demos read `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`, and 
 - **Session projections:** follow [dsh-session-projection](.agents/skills/dsh-session-projection/SKILL.md) when creating, extending, or reviewing one, or migrating a fold helper to one.
 - **Plugins, not loop changes**: new behavior goes on documented extension points; changing `agent-loop` requires updating docs/architecture.md.
 - **A capability seam comprises Service Definition / Service Provider / Consumer roles.** It is complete, never one role; split only when roles evolve independently ([glossary](docs/glossary.md#capability-seam)).
-- **Prefer maintained dependencies over hand-rolling** when they genuinely delete owned code and tests ([policy](.agents/notes/implemented/process/2026-07-26-dependencies-over-hand-rolling.md)).
+- **OSS-First (prefer maintained dependencies over hand-rolling):** use standard, actively maintained open-source libraries or frameworks instead of reimplementing parsers, validators, protocols, or utilities when they genuinely delete owned code and tests ([policy](.agents/notes/implemented/process/2026-07-26-dependencies-over-hand-rolling.md)).
 - **Explicit > implicit at package boundaries**: defaulting is an explicit `resolve(request): Spec` step in the owning implementation, never a hidden `?? default` inside `run()` (the `dsh-shell` request/spec split is the template).
 - **No hardcoded tunables in plugins**: deployment-varying choices are validated `Config` fields changeable from cordis.yml; a `DEFAULT_*` constant or test hook is not configurability. Protocol constants, external specs, and security invariants stay fixed.
 - **Misconfiguration fails loud** at load when self-contained, otherwise at the earliest resolvable point; never silently skip a missing referent.

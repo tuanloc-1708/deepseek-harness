@@ -12535,6 +12535,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SubagentCatalogRow = {\n    readonly id: SessionId;\n    readonly activity: \'running\' | \'inactive\';\n} & KnownSubagentCatalogFields;',
   },
   {
+    name: 'SubagentDefinitionSpec',
+    declaration: 'export interface SubagentDefinitionSpec {\n    readonly Name: string;\n    readonly Description: string;\n    readonly SystemPrompt: string;\n    readonly EnableWriteTools: boolean;\n    readonly EnableSubagentTools: boolean;\n    readonly EnableMCPTools: boolean;\n}',
+  },
+  {
     name: 'SubagentDelivery',
     declaration: 'export type SubagentDelivery = \'queue\' | \'steer\';',
   },
@@ -12551,6 +12555,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubagentInterruptReceipt {\n    readonly accepted: true;\n}',
   },
   {
+    name: 'SubagentInvocationSpec',
+    declaration: 'export interface SubagentInvocationSpec {\n    readonly TypeName: string;\n    readonly Role: string;\n    readonly Model: \'inherit\';\n    readonly Prompt: string;\n}',
+  },
+  {
     name: 'SubagentListEntry',
     declaration: 'export type SubagentListEntry = SubagentCatalogRow & {\n    readonly kind: \'child\';\n    readonly hasChildren: boolean;\n} | {\n    readonly kind: \'diagnostic\';\n    readonly id: SessionId;\n    readonly reason: \'corrupt\' | \'unsupported\' | \'unavailable\';\n};',
   },
@@ -12560,7 +12568,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentPlan',
-    declaration: 'export interface SubagentPlan {\n    readonly category: TaskCategory;\n    readonly categoryName: string;\n    readonly executionMode: ExecutionMode;\n    readonly subagentName: string;\n    readonly role: string;\n    readonly description: string;\n    readonly enableWriteTools: boolean;\n    readonly changedFiles: string[];\n    readonly detectedSubsystems: string[];\n    readonly recommendedChecks: string[];\n    readonly systemPrompt: string;\n    readonly actionablePrompt: string;\n    readonly directExecutionGuidelines: string;\n    readonly defineSubagentPayload: {\n        readonly Name: string;\n        readonly Description: string;\n        readonly SystemPrompt: string;\n        readonly EnableWriteTools: boolean;\n        readonly EnableSubagentTools: boolean;\n        readonly EnableMCPTools: boolean;\n    };\n    readonly invokeSubagentPayload: {\n        readonly TypeName: string;\n        readonly Role: string;\n        readonly Model: \'inherit\';\n        readonly Prompt: string;\n    };\n}',
+    declaration: 'export interface SubagentPlan {\n    readonly category: TaskCategory;\n    readonly categoryName: string;\n    readonly executionMode: ExecutionMode;\n    readonly routingReason: string;\n    readonly subagentName: string;\n    readonly role: string;\n    readonly description: string;\n    readonly enableWriteTools: boolean;\n    readonly changedFiles: string[];\n    readonly detectedSubsystems: string[];\n    readonly recommendedChecks: string[];\n    readonly systemPrompt: string;\n    readonly actionablePrompt: string;\n    readonly directExecutionGuidelines: string;\n    readonly defineSubagentPayload: SubagentDefinitionSpec;\n    readonly invokeSubagentPayload: SubagentInvocationSpec;\n    readonly verifier: VerifierSubagentPlan;\n}',
   },
   {
     name: 'SubagentPromptReceipt',
@@ -13429,6 +13437,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'VerifierSubagentPlan',
+    declaration: 'export interface VerifierSubagentPlan {\n    readonly subagentName: string;\n    readonly role: string;\n    readonly description: string;\n    readonly enableWriteTools: boolean;\n    readonly defineSubagentPayload: SubagentDefinitionSpec;\n    readonly invokeSubagentPayload: SubagentInvocationSpec;\n}',
   },
   {
     name: 'ViewerPluginAccess',

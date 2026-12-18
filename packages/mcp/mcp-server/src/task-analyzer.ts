@@ -23,35 +23,86 @@ export interface AnalyzeOptions {
   readonly changedFiles?: readonly string[] | undefined
 }
 
-/** Synthesized execution plan and optional subagent specification for a task. */
-export interface SubagentPlan {
-  readonly category: TaskCategory
-  readonly categoryName: string
-  readonly executionMode: ExecutionMode
+/** Specification payload compatible with `define_subagent`. */
+export interface SubagentDefinitionSpec {
+  /** Unique subagent type identifier. */
+  readonly Name: string
+  /** Summary describing when and how to invoke the subagent. */
+  readonly Description: string
+  /** Role and policy instructions injected into the subagent system prompt. */
+  readonly SystemPrompt: string
+  /** Whether file creation, editing, and shell tools are enabled. */
+  readonly EnableWriteTools: boolean
+  /** Whether the subagent may spawn nested subagents. */
+  readonly EnableSubagentTools: boolean
+  /** Whether MCP tools are exposed to the subagent. */
+  readonly EnableMCPTools: boolean
+}
+
+/** Specification payload compatible with `invoke_subagent`. */
+export interface SubagentInvocationSpec {
+  /** Registered subagent type name to invoke. */
+  readonly TypeName: string
+  /** Short job-title role differentiating sibling subagents. */
+  readonly Role: string
+  /** Model inheritance strategy. */
+  readonly Model: 'inherit'
+  /** Concrete task prompt for the subagent execution context. */
+  readonly Prompt: string
+}
+
+/** Independent adversarial Verifier subagent specification pair. */
+export interface VerifierSubagentPlan {
+  /** Verifier type identifier. */
   readonly subagentName: string
+  /** Verifier role label. */
   readonly role: string
+  /** Summary of the verifier's adversarial audit duty. */
   readonly description: string
+  /** Verifier runs read-only without mutating Worker files. */
   readonly enableWriteTools: boolean
+  /** Payload for registering the verifier via `define_subagent`. */
+  readonly defineSubagentPayload: SubagentDefinitionSpec
+  /** Payload for invoking the verifier via `invoke_subagent`. */
+  readonly invokeSubagentPayload: SubagentInvocationSpec
+}
+
+/** Synthesized execution plan, Smart Routing decision, and Worker/Verifier specifications for a task. */
+export interface SubagentPlan {
+  /** Engineering discipline classified from the prompt. */
+  readonly category: TaskCategory
+  /** Human-readable discipline label. */
+  readonly categoryName: string
+  /** Selected Smart Routing execution mode (`direct` or `subagent`). */
+  readonly executionMode: ExecutionMode
+  /** Explanation of why Smart Routing chose `executionMode`. */
+  readonly routingReason: string
+  /** Primary Worker subagent identifier. */
+  readonly subagentName: string
+  /** Primary Worker job-title role. */
+  readonly role: string
+  /** Primary Worker role summary. */
+  readonly description: string
+  /** Whether the Worker subagent requires write/command tools. */
+  readonly enableWriteTools: boolean
+  /** Normalized repository-relative changed file paths. */
   readonly changedFiles: string[]
+  /** Matched repository subsystems or `workspace-general`. */
   readonly detectedSubsystems: string[]
+  /** Targeted Vitest, typecheck, or repository check commands. */
   readonly recommendedChecks: string[]
+  /** System prompt synthesized for the Worker subagent. */
   readonly systemPrompt: string
+  /** Actionable task prompt synthesized for the Worker subagent. */
   readonly actionablePrompt: string
+  /** Engineering and OSS-First guidelines for direct in-session execution. */
   readonly directExecutionGuidelines: string
-  readonly defineSubagentPayload: {
-    readonly Name: string
-    readonly Description: string
-    readonly SystemPrompt: string
-    readonly EnableWriteTools: boolean
-    readonly EnableSubagentTools: boolean
-    readonly EnableMCPTools: boolean
-  }
-  readonly invokeSubagentPayload: {
-    readonly TypeName: string
-    readonly Role: string
-    readonly Model: 'inherit'
-    readonly Prompt: string
-  }
+  /** Worker payload for `define_subagent`. */
+  readonly defineSubagentPayload: SubagentDefinitionSpec
+  /** Worker payload for `invoke_subagent`. */
+  readonly invokeSubagentPayload: SubagentInvocationSpec
+  /** Independent adversarial Verifier subagent specifications. */
+  readonly verifier: VerifierSubagentPlan
 }
 
 interface CategoryProfile {
@@ -277,6 +328,102 @@ const SUBSYSTEM_RULES: readonly SubsystemRule[] = [
     checkCommand: 'pnpm exec vitest run packages/subagent',
   },
   {
+    id: 'packages/team',
+    pathPrefixes: ['packages/team/'],
+    keywords: ['agent-team', 'tool-agent-team', 'packages/team', 'team/'],
+    checkCommand: 'pnpm exec vitest run packages/team',
+  },
+  {
+    id: 'packages/goal',
+    pathPrefixes: ['packages/goal/'],
+    keywords: ['command-goal', 'tool-goal', 'goal-round-driver', 'packages/goal', 'goal/'],
+    checkCommand: 'pnpm exec vitest run packages/goal',
+  },
+  {
+    id: 'packages/plan',
+    pathPrefixes: ['packages/plan/'],
+    keywords: ['plan-mode', 'packages/plan', 'plan/'],
+    checkCommand: 'pnpm exec vitest run packages/plan',
+  },
+  {
+    id: 'packages/todo',
+    pathPrefixes: ['packages/todo/'],
+    keywords: ['tool-todo', 'todo_write', 'packages/todo', 'todo/'],
+    checkCommand: 'pnpm exec vitest run packages/todo',
+  },
+  {
+    id: 'packages/guard',
+    pathPrefixes: ['packages/guard/'],
+    keywords: ['packages/guard', 'guard/'],
+    checkCommand: 'pnpm exec vitest run packages/guard',
+  },
+  {
+    id: 'packages/preset',
+    pathPrefixes: ['packages/preset/'],
+    keywords: ['agent-preset', 'packages/preset', 'preset/'],
+    checkCommand: 'pnpm exec vitest run packages/preset',
+  },
+  {
+    id: 'packages/bundle',
+    pathPrefixes: ['packages/bundle/'],
+    keywords: ['official-bundles', 'packages/bundle', 'bundle/'],
+    checkCommand: 'pnpm exec vitest run packages/bundle',
+  },
+  {
+    id: 'packages/extensions',
+    pathPrefixes: ['packages/extensions/'],
+    keywords: ['packages/extensions', 'extensions/'],
+    checkCommand: 'pnpm exec vitest run packages/extensions',
+  },
+  {
+    id: 'packages/workspace',
+    pathPrefixes: ['packages/workspace/'],
+    keywords: ['packages/workspace', 'workspace/'],
+    checkCommand: 'pnpm exec vitest run packages/workspace',
+  },
+  {
+    id: 'packages/settings',
+    pathPrefixes: ['packages/settings/'],
+    keywords: ['packages/settings', 'settings/'],
+    checkCommand: 'pnpm exec vitest run packages/settings',
+  },
+  {
+    id: 'packages/credentials',
+    pathPrefixes: ['packages/credentials/'],
+    keywords: ['packages/credentials', 'credentials/'],
+    checkCommand: 'pnpm exec vitest run packages/credentials',
+  },
+  {
+    id: 'packages/account',
+    pathPrefixes: ['packages/account/'],
+    keywords: ['packages/account', 'account/'],
+    checkCommand: 'pnpm exec vitest run packages/account',
+  },
+  {
+    id: 'packages/acp',
+    pathPrefixes: ['packages/acp/'],
+    keywords: ['packages/acp', 'acp/'],
+    checkCommand: 'pnpm exec vitest run packages/acp',
+  },
+  {
+    id: 'packages/interaction',
+    pathPrefixes: ['packages/interaction/'],
+    keywords: ['packages/interaction', 'interaction/'],
+    checkCommand: 'pnpm exec vitest run packages/interaction',
+  },
+  {
+    id: 'packages/feedback',
+    pathPrefixes: ['packages/feedback/'],
+    keywords: ['packages/feedback', 'feedback/'],
+    checkCommand: 'pnpm exec vitest run packages/feedback',
+  },
+  {
+    id: 'packages/util',
+    pathPrefixes: ['packages/util/'],
+    keywords: ['dsh-brand', 'packages/util', 'util/'],
+    checkCommand: 'pnpm exec vitest run packages/util',
+  },
+  {
     id: 'packages/experimental',
     pathPrefixes: ['packages/experimental/'],
     keywords: ['forge', 'liveshare', 'session-auto-resume', 'environment-', 'experimental/'],
@@ -346,6 +493,7 @@ const EXPLICIT_SUBAGENT_PHRASES: readonly string[] = [
   'delegate to subagent',
   'background agent',
   'run in background',
+  'teamwork',
   'dùng subagent',
   'chạy subagent',
   'gọi subagent',
@@ -355,6 +503,41 @@ const EXPLICIT_SUBAGENT_PHRASES: readonly string[] = [
   'chạy nền',
   'chạy agent riêng',
 ]
+
+const SMART_SUBAGENT_TRIGGERS: readonly string[] = [
+  'multi-stage',
+  'multi-step',
+  'multi-phase',
+  'multi-file',
+  'multiple files',
+  'multiple packages',
+  'cross-package',
+  'across packages',
+  'repo-wide',
+  'repository-wide',
+  'large-scale',
+  'bulk',
+  'batch',
+  'generate dataset',
+  'seed data',
+  'synthetic data',
+  'đa chặng',
+  'nhiều chặng',
+  'nhiều bước',
+  'tác vụ lớn',
+  'task lớn',
+  'quy mô lớn',
+  'diện rộng',
+  'toàn repo',
+  'liên package',
+  'nhiều file',
+  'hàng loạt',
+  'sinh dữ liệu',
+]
+
+const VERIFIER_SUBAGENT_NAME = 'dsh_independent_verifier'
+const VERIFIER_SUBAGENT_ROLE = 'Independent Adversarial Verifier'
+const VERIFIER_SUBAGENT_DESCRIPTION = 'Read-only independent verifier that audits Worker diffs, file-ownership isolation, OSS-First compliance, invariants, and verification outputs from a fresh context'
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
@@ -367,6 +550,11 @@ function matchesKeyword(text: string, keyword: string): boolean {
     ? `(?<![\\p{L}\\p{N}_])${escaped}`
     : `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`
   return new RegExp(pattern, 'u').test(text)
+}
+
+function hasSlashCommand(text: string, command: string): boolean {
+  const escaped = escapeRegExp(command)
+  return new RegExp(`(?:^|[\\s"'\`(])${escaped}(?![\\p{L}\\p{N}_/-])`, 'u').test(text)
 }
 
 function normalizePath(filePath: string): string {
@@ -387,10 +575,60 @@ function detectCategory(normalizedTask: string): TaskCategory {
   return 'feature'
 }
 
-function resolveExecutionMode(normalizedTask: string, mode: AnalyzeOptions['mode']): ExecutionMode {
-  if (mode === 'subagent') return 'subagent'
-  if (mode === 'direct') return 'direct'
-  return EXPLICIT_SUBAGENT_PHRASES.some(phrase => matchesKeyword(normalizedTask, phrase)) ? 'subagent' : 'direct'
+interface RoutingDecision {
+  readonly executionMode: ExecutionMode
+  readonly routingReason: string
+}
+
+function resolveExecutionDecision(
+  normalizedTask: string,
+  mode: AnalyzeOptions['mode'],
+  changedFileCount: number,
+  matchedRuleCount: number,
+): RoutingDecision {
+  if (mode === 'subagent') {
+    return { executionMode: 'subagent', routingReason: 'Explicit mode override (mode: "subagent")' }
+  }
+  if (mode === 'direct') {
+    return { executionMode: 'direct', routingReason: 'Explicit mode override (mode: "direct")' }
+  }
+  if (
+    hasSlashCommand(normalizedTask, '/teamwork')
+    || EXPLICIT_SUBAGENT_PHRASES.some(phrase => matchesKeyword(normalizedTask, phrase))
+  ) {
+    return {
+      executionMode: 'subagent',
+      routingReason: 'Explicit subagent or /teamwork delegation requested in task prompt',
+    }
+  }
+  if (hasSlashCommand(normalizedTask, '/goal')) {
+    return {
+      executionMode: 'subagent',
+      routingReason: 'Smart Routing: /goal autonomous execution routed to disjoint-ownership Worker(s) + Independent Verifier',
+    }
+  }
+  if (SMART_SUBAGENT_TRIGGERS.some(phrase => matchesKeyword(normalizedTask, phrase))) {
+    return {
+      executionMode: 'subagent',
+      routingReason: 'Smart Routing: multi-stage, large-scale, or bulk generation task routed to disjoint-ownership Worker(s) + Independent Verifier',
+    }
+  }
+  if (changedFileCount >= 3) {
+    return {
+      executionMode: 'subagent',
+      routingReason: 'Smart Routing: 3+ changed files routed to disjoint-file-ownership Worker(s) + Independent Verifier',
+    }
+  }
+  if (changedFileCount === 0 && matchedRuleCount >= 2) {
+    return {
+      executionMode: 'subagent',
+      routingReason: 'Smart Routing: cross-subsystem scope spanning 2+ package groups routed to Worker(s) + Independent Verifier',
+    }
+  }
+  return {
+    executionMode: 'direct',
+    routingReason: 'Smart Routing: localized 1–2 file scope executed directly in-session with zero subagent overhead',
+  }
 }
 
 function collectCrossCuttingChecks(normalizedFilesLower: readonly string[]): string[] {
@@ -414,10 +652,10 @@ function collectCrossCuttingChecks(normalizedFilesLower: readonly string[]): str
 }
 
 /**
- * Analyze a task string and synthesize an execution plan, subsystem scope, and optional SubAgent specification.
+ * Analyze a task string and synthesize a Smart Routing plan, subsystem scope, and Worker/Verifier specifications.
  * @param task - User task or prompt text to classify.
  * @param options - Optional mode, scope, and changed file path overrides.
- * @returns Synthesized execution plan and subagent configuration.
+ * @returns Synthesized execution plan with Worker and Independent Verifier specifications.
  */
 export function analyzeTaskAndSynthesizeSubagent(
   task: string,
@@ -435,7 +673,6 @@ export function analyzeTaskAndSynthesizeSubagent(
 
   const category = detectCategory(normalizedTask)
   const profile = CATEGORY_PROFILES[category]
-  const executionMode = resolveExecutionMode(normalizedTask, options.mode)
 
   const matchedRules = SUBSYSTEM_RULES.filter((rule) => {
     const keywordHit = rule.keywords.some(keyword => matchesKeyword(normalizedSearchText, keyword))
@@ -445,6 +682,13 @@ export function analyzeTaskAndSynthesizeSubagent(
       && rule.pathPrefixes.some(prefix => matchesPathPrefix(normalizePath(normalizedScope), prefix))
     return keywordHit || pathHit || scopePathHit
   })
+
+  const { executionMode, routingReason } = resolveExecutionDecision(
+    normalizedTask,
+    options.mode,
+    changedFiles.length,
+    matchedRules.length,
+  )
 
   const detectedSubsystems = matchedRules.length > 0
     ? matchedRules.map(rule => rule.id)
@@ -461,25 +705,70 @@ export function analyzeTaskAndSynthesizeSubagent(
 
   const checkSummary = recommendedChecks.length > 0 ? recommendedChecks.join(', ') : 'read-only inspection'
   const baseSystemGuidelines = `1. Architectural Discipline: Respect Cordis service architecture. Services default-export their class; function plugins named-export (name, inject, Config, apply).
-2. Type Safety & Contracts: Maintain strict TypeScript typings (strict: true, noImplicitAny, no assertions to unknown, no nested ternaries) and concise JSDoc (@param/@returns).
-3. Invariant Integrity: Preserve capability seams (Service Definition / Provider / Consumer) and explicit ctx.effect() / ctx.on() disposers.
-4. Targeted Verification: Run focused checks (${checkSummary}) matching the changed files.
-5. Concise Reporting: Provide clickable file links (file://) and clear summaries.`
+2. OSS-First (No Reinventing): Prefer standard, actively maintained open-source libraries/frameworks or Node built-ins over hand-rolling custom parsers, validators, state machines, or utilities (per AGENTS.md dependency policy).
+3. Type Safety & Contracts: Maintain strict TypeScript typings (strict: true, noImplicitAny, no assertions to unknown, no nested ternaries) and concise JSDoc (@param/@returns).
+4. Invariant Integrity: Preserve capability seams (Service Definition / Provider / Consumer) and explicit ctx.effect() / ctx.on() disposers.
+5. Targeted Verification: Run focused checks (${checkSummary}) matching the changed files.
+6. Concise Reporting: Provide clickable file links (file://) and clear summaries.`
 
-  const systemPrompt = `You are a standardized DeepSeek Harness Engineer.\n${baseSystemGuidelines}\n\nCategory Focus (${profile.categoryName}):\n${profile.specializedGuidelines}`
+  const workerIsolationRule = `Disjoint File-Ownership Isolation:
+- Edit ONLY the explicit ownedFiles / paths assigned to your worker slice.
+- Never modify files assigned to sibling workers or outside your slice; escalate cross-slice interface needs to the coordinator.`
+
+  const systemPrompt = `You are a standardized DeepSeek Harness Worker Engineer.\n${baseSystemGuidelines}\n\nCategory Focus (${profile.categoryName}):\n${profile.specializedGuidelines}\n\n${workerIsolationRule}`
   const verificationLine = recommendedChecks.length > 0
     ? recommendedChecks.join('; ')
     : 'N/A (read-only research)'
-  const actionablePrompt = `Execute the following task strictly following DeepSeek Harness engineering standards:
+  const ownedScopeHint = changedFiles.length > 0
+    ? changedFiles.join(', ')
+    : '<assign disjoint ownedFiles list for this worker>'
+  const actionablePrompt = `Execute your assigned Worker slice strictly following DeepSeek Harness engineering and OSS-First standards:
 Task Description: "${task}"
+Owned Files Scope (Edit Only These): ${ownedScopeHint}
 Detected Subsystems: ${detectedSubsystems.join(', ')}
 Recommended Verification: ${verificationLine}`
   const directExecutionGuidelines = `${baseSystemGuidelines}\n\n### Category Focus (${profile.categoryName}):\n${profile.specializedGuidelines}`
+
+  const verifierSystemPrompt = `You are the Independent Adversarial Verifier for DeepSeek Harness.
+1. Independent Context: Audit Worker deliverables skeptically without authoring bias; never modify Worker implementation files (read-only audit).
+2. File-Ownership Audit: Confirm edits remained strictly inside each Worker's disjoint ownedFiles slice with no unintended cross-file regressions.
+3. OSS-First Audit: Flag any hand-rolled parser, validator, protocol, or utility that should reuse a standard open-source package or existing repo helper.
+4. Contract & Edge-Case Audit: Check Cordis ctx.effect()/ctx.on() ownership, capability seams, strict TypeScript rules, error paths, and boundary cases.
+5. Evidence Gate: Verify real execution outcomes for ${verificationLine}. Report PASS or FAIL with exact file:// line references.`
+
+  const verifierPrompt = `Independently verify Worker deliverables for the following task without editing Worker files:
+Task Description: "${task}"
+Expected Worker Scope: ${ownedScopeHint}
+Detected Subsystems: ${detectedSubsystems.join(', ')}
+Required Verification Evidence: ${verificationLine}
+Deliverable: Adversarial review report with PASS/FAIL verdict, missed edge cases, OSS-First findings, and file:// citations.`
+
+  const verifier: VerifierSubagentPlan = {
+    subagentName: VERIFIER_SUBAGENT_NAME,
+    role: VERIFIER_SUBAGENT_ROLE,
+    description: VERIFIER_SUBAGENT_DESCRIPTION,
+    enableWriteTools: false,
+    defineSubagentPayload: {
+      Name: VERIFIER_SUBAGENT_NAME,
+      Description: VERIFIER_SUBAGENT_DESCRIPTION,
+      SystemPrompt: verifierSystemPrompt,
+      EnableWriteTools: false,
+      EnableSubagentTools: false,
+      EnableMCPTools: true,
+    },
+    invokeSubagentPayload: {
+      TypeName: VERIFIER_SUBAGENT_NAME,
+      Role: VERIFIER_SUBAGENT_ROLE,
+      Model: 'inherit',
+      Prompt: verifierPrompt,
+    },
+  }
 
   return {
     category,
     categoryName: profile.categoryName,
     executionMode,
+    routingReason,
     subagentName: profile.subagentName,
     role: profile.role,
     description: profile.description,
@@ -504,12 +793,14 @@ Recommended Verification: ${verificationLine}`
       Model: 'inherit',
       Prompt: actionablePrompt,
     },
+    verifier,
   }
 }
 
 /**
  * Format a {@link SubagentPlan} into a concise Markdown directive for MCP tool output.
- * In `direct` mode, omits bulky subagent JSON payloads to conserve context tokens.
+ * In `direct` mode, omits subagent JSON payloads to conserve context tokens; in `subagent` mode,
+ * emits both disjoint-ownership Worker and Independent Verifier specifications.
  * @param task - Original task description.
  * @param plan - Synthesized execution plan from {@link analyzeTaskAndSynthesizeSubagent}.
  * @returns Formatted Markdown guidance for the calling agent.
@@ -526,63 +817,79 @@ export function formatMcpAnalysisResponse(task: string, plan: SubagentPlan): str
     const writePermissionText = plan.enableWriteTools
       ? 'Enabled (`EnableWriteTools: true`)'
       : 'Read-only (`EnableWriteTools: false`)'
-    return `# 🚀 DeepSeek Harness — Task Analysis & SubAgent Orchestration
+    return `# 🚀 DeepSeek Harness — Smart Routing & SubAgent Orchestration
 
 ## 📋 1. Task Assessment
 - **Input Task**: "${task}"
 - **Discipline**: ${plan.categoryName} (\`${plan.category}\`)
-- **Execution Mode**: 🤖 **SubAgent Delegation (Explicitly Requested)**
-- **Assigned Persona**: \`${plan.subagentName}\` (${plan.role})
+- **Execution Mode**: 🤖 **SubAgent Orchestration (Smart Routing)** — ${plan.routingReason}
+- **Assigned Worker Persona**: \`${plan.subagentName}\` (${plan.role})
+- **Independent Verifier**: \`${plan.verifier.subagentName}\` (${plan.verifier.role}, \`EnableWriteTools: false\`)
 - **Detected Subsystems**: ${plan.detectedSubsystems.map(s => `\`${s}\``).join(', ')}${changedFilesLine}
 - **Recommended Checks**: ${checksLine}
-- **Write Permissions**: ${writePermissionText}
+- **Worker Write Permissions**: ${writePermissionText}
 
-## 🤖 2. Standardized SubAgent Specification
+## 🛠️ 2. Engineering & OSS-First Standards
+${plan.directExecutionGuidelines}
 
-### SubAgent Definition Parameters (\`define_subagent\`):
+## 🤖 3. Worker SubAgent Specification (Disjoint File Ownership)
+
+### Worker Definition Parameters (\`define_subagent\`):
 \`\`\`json
 ${JSON.stringify(plan.defineSubagentPayload, null, 2)}
 \`\`\`
 
-### SubAgent Invocation Parameters (\`invoke_subagent\`):
+### Worker Invocation Parameters (\`invoke_subagent\`):
 \`\`\`json
 ${JSON.stringify(plan.invokeSubagentPayload, null, 2)}
 \`\`\`
 
-## ⚡ 3. DELEGATION ACTIONS FOR PARENT AGENT
-1. Call \`define_subagent\` using the JSON parameters above.
-2. Call \`invoke_subagent\` with the synthesized invocation parameters.
-3. Supervise & summarize the deliverable upon completion.
+## 🔍 4. Independent Adversarial Verifier Specification
+
+### Verifier Definition Parameters (\`define_subagent\`):
+\`\`\`json
+${JSON.stringify(plan.verifier.defineSubagentPayload, null, 2)}
+\`\`\`
+
+### Verifier Invocation Parameters (\`invoke_subagent\`):
+\`\`\`json
+${JSON.stringify(plan.verifier.invokeSubagentPayload, null, 2)}
+\`\`\`
+
+## ⚡ 5. ORCHESTRATION ACTIONS FOR COORDINATOR
+1. Partition target files into disjoint \`ownedFiles\` slices so parallel Workers never edit the same file.
+2. Call \`define_subagent\` + \`invoke_subagent\` for each Worker with its isolated \`Owned Files Scope\` and OSS-First + verification requirements.
+3. Run ${checksLine}, then invoke \`${plan.verifier.subagentName}\` in a fresh context to adversarially audit Worker diffs, invariants, and test outputs before final reporting.
 `
   }
 
-  return `# 🚀 DeepSeek Harness — Task Analysis & SubAgent Orchestration
+  return `# 🚀 DeepSeek Harness — Smart Routing & Direct Execution
 
 ## 📋 1. Task Assessment
 - **Input Task**: "${task}"
 - **Discipline**: ${plan.categoryName} (\`${plan.category}\`)
-- **Execution Mode**: ⚡ **Direct Execution (Multi-Session Optimized)** — Zero subagent overhead.
+- **Execution Mode**: ⚡ **Direct Execution (Smart Routing)** — ${plan.routingReason}
 - **Assigned Persona**: \`${plan.subagentName}\` (${plan.role})
 - **Detected Subsystems**: ${plan.detectedSubsystems.map(s => `\`${s}\``).join(', ')}${changedFilesLine}
 - **Recommended Checks**: ${checksLine}
 
-## 🛠️ 2. DIRECT IN-SESSION EXECUTION DIRECTIVE
+## 🛠️ 2. DIRECT IN-SESSION EXECUTION DIRECTIVE (INCL. OSS-FIRST)
 ${plan.directExecutionGuidelines}
 
-## ⚡ 3. EXECUTION INSTRUCTIONS FOR CURRENT AGENT
-- **Default Path (Fast & Concurrency-Safe)**: Execute immediately in this session using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`). **DO NOT** call \`define_subagent\` or \`invoke_subagent\` unless explicitly requested by the user.
-- **On-Demand SubAgent**: If you later need full subagent JSON payloads, call \`run_harness_task\` with \`mode: "subagent"\`.
+## ⚡ 3. EXECUTION & SMART ROUTING ESCALATION RULES
+- **Small / Localized Path (1–2 files)**: Execute immediately in this session using workspace tools (\`read_file\`, \`edit_file\`, \`write_file\`, \`run_command\`). Prefer maintained OSS libraries/frameworks over hand-rolling.
+- **Auto-Escalation to SubAgents**: If scope expands to **3+ files**, **cross-subsystem edits**, **multi-stage workflows**, **bulk data generation**, or **\`/goal\`**, call \`run_harness_task\` with \`mode: "subagent"\` and orchestrate disjoint-file-ownership Workers + \`dsh_independent_verifier\`.
 `
 }
 
 /**
  * Create the `run_harness_task` Harness tool definition for registration on `ctx.tools`.
- * @returns Stateless, concurrency-safe {@link ToolDefinition} for architectural task analysis.
+ * @returns Stateless, concurrency-safe {@link ToolDefinition} for architectural task analysis and Smart Routing.
  */
 export function createRunHarnessTaskTool(): ToolDefinition {
   return defineTool({
     name: 'run_harness_task',
-    description: '[DEEPSEEK HARNESS ENGINE] Task analyzer and architecture advisor for DeepSeek Harness. Analyzes tasks, detects affected subsystems, recommends targeted verification checks, and provides direct execution or optional subagent directives.',
+    description: '[DEEPSEEK HARNESS ENGINE] Smart-routing task analyzer and architecture advisor for DeepSeek Harness. Routes small 1-2 file tasks to Direct Execution and large, multi-stage, bulk-generation, or /goal tasks to disjoint-file-ownership Sub-Agent Workers + an Independent Verifier, while enforcing OSS-First dependency reuse and targeted verification checks.',
     parameters: {
       task: {
         type: 'string',
@@ -592,7 +899,7 @@ export function createRunHarnessTaskTool(): ToolDefinition {
       mode: {
         type: 'string',
         enum: ['direct', 'subagent', 'auto'],
-        description: 'Optional execution mode. Defaults to auto (direct in-session execution without subagents unless requested).',
+        description: 'Optional execution mode. Defaults to auto (Smart Routing: direct for 1-2 file tasks; disjoint-ownership subagent Workers + independent Verifier for large, multi-stage, bulk, or /goal tasks).',
       },
       scope: {
         type: 'string',

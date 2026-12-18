@@ -289,7 +289,7 @@ describe('dsh-mcp-server', () => {
     expect(signalAborted).toBe(true)
   })
 
-  it('analyzes tasks with word-boundary accuracy, changedFiles targeting, and explicit subagent delegation', async () => {
+  it('analyzes tasks with word-boundary accuracy, Smart Routing, file ownership, Verifier, OSS-First, and changedFiles targeting', async () => {
     const { client } = await createConnectedHarness()
 
     const bugResult = (await client.callTool({
@@ -299,7 +299,8 @@ describe('dsh-mcp-server', () => {
     expect(bugResult.isError).toBe(false)
     expect(bugResult.content[0]?.text).toContain('dsh_bug_hunter')
     expect(bugResult.content[0]?.text).toContain('packages/session')
-    expect(bugResult.content[0]?.text).toContain('Direct Execution (Multi-Session Optimized)')
+    expect(bugResult.content[0]?.text).toContain('Direct Execution (Smart Routing)')
+    expect(bugResult.content[0]?.text).toContain('OSS-First (No Reinventing)')
     expect(bugResult.content[0]?.text).toContain('read_file')
 
     const featResult = (await client.callTool({
@@ -327,7 +328,14 @@ describe('dsh-mcp-server', () => {
     expect(subagentPkgBug.executionMode).toBe('direct')
     expect(subagentPkgBug.detectedSubsystems).toContain('packages/subagent')
 
-    // Exact path targeting via changedFiles (including Windows separators and cross-cutting checks)
+    // Small 1–2 file task remains direct under Smart Routing even across two explicit file paths
+    const twoFileDirect = analyzeTaskAndSynthesizeSubagent('tweak export types', {
+      changedFiles: ['packages/core/tools/src/index.ts', 'packages/client/config/src/index.ts'],
+    })
+    expect(twoFileDirect.executionMode).toBe('direct')
+    expect(twoFileDirect.directExecutionGuidelines).toContain('OSS-First')
+
+    // Exact path targeting via changedFiles (3+ files auto-routes to disjoint-ownership Workers + Verifier)
     const changedFilesCall = (await client.callTool({
       name: 'run_harness_task',
       arguments: {
@@ -342,11 +350,13 @@ describe('dsh-mcp-server', () => {
     })) as McpCallResponse
     expect(changedFilesCall.isError).toBe(false)
     expect(changedFilesCall.content[0]?.text).toContain('dsh_test_architect')
+    expect(changedFilesCall.content[0]?.text).toContain('dsh_independent_verifier')
     expect(changedFilesCall.content[0]?.text).toContain('packages/mcp')
     expect(changedFilesCall.content[0]?.text).toContain('vendor/im')
     expect(changedFilesCall.content[0]?.text).toContain('pnpm run constraints')
     expect(changedFilesCall.content[0]?.text).toContain('pnpm run test:docs')
     expect(changedFilesCall.content[0]?.text).toContain('Changed Files')
+    expect(changedFilesCall.content[0]?.text).toContain('Disjoint File Ownership')
 
     const researchResult = (await client.callTool({
       name: 'run_harness_task',
@@ -363,17 +373,52 @@ describe('dsh-mcp-server', () => {
     expect(subagentResearch.defineSubagentPayload.Name).toBe('dsh_codebase_researcher')
     expect(subagentResearch.defineSubagentPayload.EnableWriteTools).toBe(false)
     expect(subagentResearch.invokeSubagentPayload.TypeName).toBe('dsh_codebase_researcher')
+    expect(subagentResearch.verifier.subagentName).toBe('dsh_independent_verifier')
+    expect(subagentResearch.verifier.defineSubagentPayload.EnableWriteTools).toBe(false)
     const formattedSubagent = formatMcpAnalysisResponse('explain how forge works', subagentResearch)
-    expect(formattedSubagent).toContain('SubAgent Delegation (Explicitly Requested)')
+    expect(formattedSubagent).toContain('SubAgent Orchestration (Smart Routing)')
     expect(formattedSubagent).toContain('Read-only (`EnableWriteTools: false`)')
+    expect(formattedSubagent).toContain('Independent Adversarial Verifier Specification')
 
     const autoSubagent = (await client.callTool({
       name: 'run_harness_task',
       arguments: { task: 'chạy subagent để tối ưu connector linear', mode: 'auto' },
     })) as McpCallResponse
     expect(autoSubagent.isError).toBe(false)
-    expect(autoSubagent.content[0]?.text).toContain('SubAgent Delegation (Explicitly Requested)')
+    expect(autoSubagent.content[0]?.text).toContain('SubAgent Orchestration (Smart Routing)')
     expect(autoSubagent.content[0]?.text).toContain('Enabled (`EnableWriteTools: true`)')
     expect(autoSubagent.content[0]?.text).toContain('packages/connector')
+
+    // Smart Routing: /goal, bulk/multi-stage, /teamwork, and cross-subsystem auto-route to subagent + Verifier
+    const goalPlan = analyzeTaskAndSynthesizeSubagent('/goal build feature in packages/plan')
+    expect(goalPlan.executionMode).toBe('subagent')
+    expect(goalPlan.routingReason).toContain('/goal')
+    expect(goalPlan.detectedSubsystems).toEqual(['packages/plan'])
+    expect(goalPlan.defineSubagentPayload.SystemPrompt).toContain('Disjoint File-Ownership Isolation')
+    expect(goalPlan.verifier.defineSubagentPayload.SystemPrompt).toContain('OSS-First Audit')
+
+    // File paths containing /goal (like packages/goal/README.md) must NOT falsely trigger /goal slash command
+    const goalPathDirect = analyzeTaskAndSynthesizeSubagent('fix typo in packages/goal/README.md', {
+      changedFiles: ['packages/goal/README.md'],
+    })
+    expect(goalPathDirect.executionMode).toBe('direct')
+    expect(goalPathDirect.detectedSubsystems).toContain('packages/goal')
+
+    const bulkPlan = analyzeTaskAndSynthesizeSubagent('tạo dữ liệu hàng loạt và đồng bộ packages/team')
+    expect(bulkPlan.executionMode).toBe('subagent')
+    expect(bulkPlan.detectedSubsystems).toContain('packages/team')
+    expect(bulkPlan.invokeSubagentPayload.Prompt).toContain('<assign disjoint ownedFiles list for this worker>')
+
+    const crossSubsystemPlan = analyzeTaskAndSynthesizeSubagent('update gateway and sidebar layout')
+    expect(crossSubsystemPlan.executionMode).toBe('subagent')
+    expect(crossSubsystemPlan.detectedSubsystems).toContain('packages/api')
+    expect(crossSubsystemPlan.detectedSubsystems).toContain('packages/client')
+
+    const teamworkPlan = analyzeTaskAndSynthesizeSubagent('/teamwork refactor tool-todo')
+    expect(teamworkPlan.executionMode).toBe('subagent')
+    expect(teamworkPlan.detectedSubsystems).toContain('packages/todo')
+
+    const forcedDirectGoal = analyzeTaskAndSynthesizeSubagent('/goal quick check', { mode: 'direct' })
+    expect(forcedDirectGoal.executionMode).toBe('direct')
   })
 })
